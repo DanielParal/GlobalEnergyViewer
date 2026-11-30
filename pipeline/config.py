@@ -307,3 +307,63 @@ WORLD_REGIONS = [
     ("latin_america", "Latinská Amerika"),
     ("oceania", "Oceánie"),
 ]
+EU27 = ["AUT", "BEL", "BGR", "CYP", "CZE", "DEU", "DNK", "ESP", "EST", "FIN", "FRA", "GRC", "HRV", "HUN",
+        "IRL", "ITA", "LTU", "LUX", "LVA", "MLT", "NLD", "POL", "PRT", "ROU", "SVK", "SVN", "SWE"]
+
+
+# ==========================================================================
+# World: reserves of fuels and battery minerals, potential of solar and wind
+# (fetch_reserves.py, build_reserves.py, tools/make_potential.py)
+# ==========================================================================
+# Proved reserves of oil, gas and coal by country come from the EIA (International Energy
+# Data) as republished by Our World in Data: one CSV per chart, no key, CC BY 4.0. EIA's own
+# bulk file and API have only coal reserves now; OWID keeps EIA's oil and gas reserves up to
+# 2021. OPEC and the Energy Institute block scripted downloads (and EI stops at 2020).
+# Reserves of battery minerals: USGS Mineral Commodity Summaries via OWID's minerals chart
+# (USGS's own ScienceBase blocks scripts with a browser check).
+OWID_GRAPHER = "https://ourworldindata.org/grapher"
+RESERVES_HTTP_TIMEOUT = 60
+RESERVES_START_YEAR = 2000
+RESERVES_RAW_PATH = WORLD_RAW_DIR / "reserves.json"
+BATTERY_MINERALS = ["lithium", "cobalt", "nickel", "graphite", "manganese"]
+# key, OWID chart slug, chart parameters (multi-dimensional charts), OWID column, unit of the
+# column (checked against the chart metadata)
+RESERVES_SERIES = [
+    ("oil", "oil-proved-reserves", {}, "oil_reserves_m3", "cubic meters"),
+    ("gas", "natural-gas-proved-reserves", {}, "gas_reserves_m3", "cubic meters"),
+    ("coal", "coal-proved-reserves", {}, "coal_reserves_tonnes", "tonnes"),
+    *[(m, "minerals", {"metric": "reserves", "mineral": m, "type": "mine", "measure": "absolute"},
+       f"reserves_{m}_mine_tonnes", "tonnes") for m in BATTERY_MINERALS],
+]
+# OWID codes of countries without an ISO code -> our (Ember) code; OWID_WRL (world) is kept
+# as WLD, the other OWID_* rows are aggregates or former states and are skipped
+OWID_CODES = {"OWID_KOS": "XKX", "OWID_WRL": "WLD"}
+# Uranium: a hand-maintained table from the OECD-NEA/IAEA Red Book (see the file's header)
+URANIUM_RAW_PATH = WORLD_RAW_DIR / "uranium.json"
+# Potential of solar and wind: finished studies, converted once by tools/make_potential.py
+POTENTIAL_RAW_PATH = WORLD_RAW_DIR / "potential.json"
+# A country's latest value older than this many years before the newest year is not shown
+RESERVES_MAX_AGE_Y = 5
+BARREL_M3 = 0.158987294928
+# For the web: key, Czech name, unit, factor from the raw unit (m3, t, tU, kWh/kWp/day, PWh/yr),
+# definition. 'solar' is a quality (yield per kWp), not an amount: no sums or shares of the world.
+RESERVES = [
+    ("oil", "Ropa", "mld. barelů", 1 / BARREL_M3 / 1e9, "prokázané zásoby ropy včetně kondenzátu"),
+    ("gas", "Zemní plyn", "mld. m³", 1e-9, "prokázané zásoby zemního plynu"),
+    ("coal", "Uhlí", "mld. t", 1e-9, "prokázané vytěžitelné zásoby uhlí (černé i hnědé)"),
+    ("uranium", "Uran", "tis. t U", 1e-3, "zjištěné zdroje uranu vytěžitelné do 130 USD/kg U"),
+    ("solar", "Slunce", "kWh/kWp za rok", 365, "kolik kWh elektřiny vyrobí za rok 1 kWp fotovoltaiky (průměr země)"),
+    ("wind_on", "Vítr na pevnině", "TWh za rok", 1000, "technický potenciál větrných elektráren na pevnině"),
+    ("wind_off", "Vítr na moři", "TWh za rok", 1000, "technický potenciál větrných elektráren na moři (do 185 km od břehu)"),
+    ("lithium", "Lithium", "mil. t", 1e-6, "zásoby lithia (obsah kovu)"),
+    ("cobalt", "Kobalt", "mil. t", 1e-6, "zásoby kobaltu (obsah kovu)"),
+    ("nickel", "Nikl", "mil. t", 1e-6, "zásoby niklu (obsah kovu)"),
+    ("graphite", "Grafit", "mil. t", 1e-6, "zásoby přírodního grafitu"),
+    ("manganese", "Mangan", "mil. t", 1e-6, "zásoby manganu (obsah kovu)"),
+]
+# Groups of the view (key, Czech name, resources)
+RESERVE_GROUPS = [
+    ("fuels", "Paliva", ["oil", "gas", "coal", "uranium"]),
+    ("renewables", "Slunce a vítr", ["solar", "wind_on", "wind_off"]),
+    ("battery", "Baterie", BATTERY_MINERALS),
+]

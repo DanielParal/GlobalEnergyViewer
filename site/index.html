@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Energy Flows – elektřina v Evropě a ve světě</title>
-  <meta name="description" content="Výroba elektřiny podle zdrojů a přeshraniční toky v Evropě, mix zdrojů a emise ve světě">
+  <meta name="description" content="Výroba elektřiny podle zdrojů a přeshraniční toky v Evropě, mix zdrojů, emise a zásoby surovin ve světě">
   <meta name="theme-color" content="#163a6e">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -15,6 +15,7 @@
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js" defer></script>
   <script src="app.js" defer></script>
   <script src="world.js" defer></script>
+  <script src="reserves.js" defer></script>
 </head>
 <body data-area="eu">
   <header class="top">
@@ -31,6 +32,7 @@
       <a href="#/svet/mapa" data-view="svet/mapa" class="only-world">Mapa</a>
       <a href="#/svet/zebricek" data-view="svet/zebricek" class="only-world">Žebříček</a>
       <a href="#/svet/srovnani" data-view="svet/srovnani" class="only-world">Srovnání</a>
+      <a href="#/svet/zasoby" data-view="svet/zasoby" class="only-world">Zásoby</a>
     </nav>
   </header>
 
@@ -273,6 +275,31 @@
       <div class="trends" id="wc-trends"></div>
       <p class="hint" id="wc-hint"></p>
     </section>
+
+    <!-- ================= Svět – Zásoby ================= -->
+    <section id="view-svet-zasoby" class="view" hidden>
+      <div class="filters">
+        <div class="seg" id="wz-group" role="group" aria-label="Skupina"></div>
+        <div class="seg" id="wz-res" role="group" aria-label="Surovina nebo zdroj"></div>
+      </div>
+      <p class="notice" id="wz-notice" hidden></p>
+      <div class="map-wrap">
+        <div id="zmap" class="chart map world"></div>
+        <div class="map-caption" id="wz-caption"></div>
+      </div>
+      <div class="scale" id="wz-legend"></div>
+      <p class="hint" id="wz-hint"></p>
+      <div class="filters rz-filters">
+        <div class="seg" id="wz-region" role="group" aria-label="Výběr zemí"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2 id="wz-title">Kdo má co</h2></div>
+        <div class="muted" id="wz-sub"></div>
+        <div class="table-wrap"><table class="rz-table" id="wz-table"></table></div>
+        <button class="more-btn" id="wz-more" hidden></button>
+        <p class="hint" id="wz-thint"></p>
+      </div>
+    </section>
   </main>
 
   <!-- bottom sheet (detail státu / hranice) -->
@@ -290,6 +317,12 @@
     <span class="only-world">Data: <a href="https://ember-energy.org" rel="noopener">Ember</a> – roční a měsíční data o elektřině ·
       licence <a href="https://creativecommons.org/licenses/by/4.0/deed.cs" rel="noopener">CC BY 4.0</a>;
       upraveno (součty za období a regiony, podíly a průměry dopočítány). Mapa: Natural Earth.</span>
+    <span class="only-world">Zásoby: <a href="https://www.eia.gov/international/data/world" rel="noopener">U.S. EIA</a> a
+      <a href="https://www.usgs.gov/centers/national-minerals-information-center/mineral-commodity-summaries" rel="noopener">USGS</a> přes
+      <a href="https://ourworldindata.org/fossil-fuels" rel="noopener">Our World in Data</a> (CC BY 4.0); uran:
+      OECD-NEA a IAEA, Red Book, přes <a href="https://world-nuclear.org/information-library/nuclear-fuel-cycle/uranium-resources/supply-of-uranium" rel="noopener">World Nuclear Association</a>;
+      slunce: <a href="https://globalsolaratlas.info/global-pv-potential-study" rel="noopener">Global Solar Atlas</a> (Světová banka, Solargis, CC BY 4.0);
+      vítr: <a href="https://data.openei.org/submissions/273" rel="noopener">NREL</a> (CC BY 4.0).</span>
     <span id="updated" class="only-eu"></span>
     <span id="updated-world" class="only-world"></span>
   </footer>

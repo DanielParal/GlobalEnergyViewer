@@ -5,7 +5,8 @@
  *   #/svet/vyroba?e=CHN,USA&g=month|year&p=1y|3y|10y|all&u=abs|pct&z=<sources>&s=<sort>
  *   #/svet/mapa?m=<metric>&y=latest|ltm|<year>
  *   #/svet/zebricek?m=<metric>&y=latest|ltm|<year>&r=top|agg|all|<region>&u=pct|abs
- *   #/svet/srovnani?e=eu,USA,CHN,RUS,world&g=year|month */
+ *   #/svet/srovnani?e=eu,USA,CHN,RUS,world&g=year|month
+ * The view Zásoby (#/svet/zasoby) lives in reserves.js. */
 
 let W = null;          // world/meta.json
 const WE = {};         // entity code -> meta
@@ -690,6 +691,7 @@ function wCountrySheet(code) {
   const e = WE[code];
   const row = wPeriodRow(Y, code, st.y);
   const links = `<a class="btn" href="${hashFor('svet/vyroba', { e: code })}">Výroba v čase →</a>`
+    + ` <a class="btn ghost" href="${hashFor('svet/zasoby', { c: code })}">Zásoby surovin →</a>`
     + (e.eu ? ` <a class="btn ghost" href="${hashFor('vyroba', { c: e.eu })}">Hodinová data (Evropa) →</a>` : '');
   if (!row) {
     openSheet(`<h3>${esc(e.name)}</h3><p class="muted">Pro zvolené období nejsou data.</p>${links}`);

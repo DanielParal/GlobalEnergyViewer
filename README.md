@@ -2,7 +2,9 @@
 
 Osobní webová aplikace (primárně pro mobil), která ukazuje, kolik elektřiny se v evropských
 zemích vyrábí, z jakých zdrojů a kam teče přes hranice (část **Evropa**, hodinová data), a jak
-vypadá výroba elektřiny ve zbytku světa (část **Svět**, měsíční a roční data). Běží bez serveru:
+vypadá výroba elektřiny ve zbytku světa (část **Svět**, měsíční a roční data) včetně toho, co
+která země má: zásoby ropy, plynu, uhlí a uranu, potenciál slunce a větru a zásoby surovin pro
+baterie. Běží bez serveru:
 data se stahují skriptem do JSON souborů v repu, web je statická stránka.
 
 Data:
@@ -14,6 +16,23 @@ Data:
 - **Svět:** [Ember](https://ember-energy.org) (roční a měsíční data o elektřině), licence
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Upraveno: součty za období,
   podíly a průměry dopočítané.
+- **Zásoby surovin:** prokázané zásoby ropy, zemního plynu a uhlí od
+  [U.S. EIA](https://www.eia.gov/international/data/world) (public domain), stažené z
+  [Our World in Data](https://ourworldindata.org/fossil-fuels) (licence CC BY 4.0). Upraveno:
+  převod jednotek (m³ → barely, t → mld. t), podíly na světě a součty regionů dopočítané.
+  Uran: zjištěné zdroje do 130 USD/kg U z publikace OECD-NEA a IAEA *Uranium 2026: Resources,
+  Production and Demand* (Red Book), převzaté z tabulky
+  [World Nuclear Association](https://world-nuclear.org/information-library/nuclear-fuel-cycle/uranium-resources/supply-of-uranium).
+- **Suroviny pro baterie:** zásoby lithia, kobaltu, niklu, grafitu a manganu z
+  [USGS Mineral Commodity Summaries](https://www.usgs.gov/centers/national-minerals-information-center/mineral-commodity-summaries)
+  (public domain), stažené z [Our World in Data](https://ourworldindata.org/metals-minerals)
+  (CC BY 4.0). Upraveno: převod na miliony tun, podíly a součty dopočítané.
+- **Potenciál slunce:** [Global Photovoltaic Power Potential by Country](https://globalsolaratlas.info/global-pv-potential-study)
+  (Světová banka / ESMAP a Solargis, 2020, Global Solar Atlas), licence CC BY 4.0. Upraveno:
+  kWh/kWp za den × 365.
+- **Potenciál větru:** NREL, [Global CFDDA-based Onshore and Offshore Wind Potential Supply Curves](https://data.openei.org/submissions/273)
+  (2013, metoda Eurek a kol. 2017), licence CC BY 4.0. Upraveno: součet tříd s kapacitním
+  faktorem od 18 % přes všechny vzdálenosti a hloubky, PWh → TWh.
 - Mapy: Natural Earth (public domain).
 
 ## Rychlý start (lokálně)
@@ -41,6 +60,14 @@ make fetch-world   # ~20 s, všechny země světa
 make build
 ```
 
+Pohled Svět → Zásoby klíč nepotřebuje:
+
+```bash
+make fetch-reserves   # ~3 s, osm malých CSV z Our World in Data (paliva, suroviny pro baterie)
+make potential        # jen jednou: potenciál slunce a větru (už je v repu, data se nemění)
+make build
+```
+
 Bez `make` stačí totéž přímo:
 
 ```bash
@@ -59,6 +86,8 @@ python3 -m http.server -d site 8000
 | `make fetch-all` | všechny země z `pipeline/config.py`, posledních 5 dní + dnešek (jako denní Action, ~12 min) |
 | `make backfill FROM=2024-01-01 [TO=2024-12-31]` | historie po 3měsíčních dotazech |
 | `make fetch-world` | svět z Emberu: roční (od 2000) a měsíční data všech zemí a regionů |
+| `make fetch-reserves` | zásoby ropy, plynu, uhlí (EIA) a surovin pro baterie (USGS) podle zemí přes Our World in Data, bez klíče |
+| `make potential` | jednorázově: potenciál slunce (Světová banka) a větru (NREL) do `data/raw/world/potential.json` |
 | `make build` | souhrny pro web + SQLite |
 | `make build-fast` | jen souhrny pro web (bez SQLite) |
 | `make serve` | lokální web na portu 8000 (`PORT=…` změní port) |
@@ -99,11 +128,30 @@ python pipeline/fetch_world.py [--dry-run] [--no-cache] [--verbose]
 - Zápis je idempotentní, stejně jako u Evropy: nová ne-null hodnota přepíše starou (Ember zpětně
   reviduje), `null` nic nesmaže.
 
+### fetch_reserves.py
+
+```
+python pipeline/fetch_reserves.py [--dry-run] [--no-cache] [--verbose]
+```
+
+- Stáhne osm CSV z Our World in Data a jejich metadata: zásoby ropy, plynu a uhlí (data EIA) a
+  lithia, kobaltu, niklu, grafitu a manganu (data USGS, graf `minerals` s parametry). Když se
+  v metadatech změní sloupec nebo jednotka, skončí chybou a nic nezapíše.
+- Ukládá do `data/raw/world/reserves.json` hodnoty tak, jak jsou publikované (m³, t), od roku 2000,
+  světový součet jako `WLD`. Zápis je idempotentní, stejně jako u ostatních dat. Odpovědi se
+  6 hodin drží v `.cache/reserves/`.
+- **Uran se nestahuje.** `data/raw/world/uranium.json` je ručně vedená tabulka z Red Booku (vychází
+  jednou za dva roky): při nové edici přepiš čísla z odkazu v souboru a uprav `checked`.
+- **Potenciál slunce a větru se nestahuje denně.** Jsou to hotové studie, které se neaktualizují;
+  `tools/make_potential.py` (`make potential`) je jednou stáhne (dvě xlsx, čtou se bez dalších
+  knihoven) a zapíše `data/raw/world/potential.json`.
+
 ### build.py
 
 Bez sítě, deterministický (stejná vstupní data = byte po bytu stejný výstup, ověřeno).
 Čte `data/raw/`, zapisuje `site/data/` a `build/energy.sqlite`, staré soubory v `site/data/` maže.
-Světové souhrny dělá `pipeline/build_world.py` (volá ho `build.py`).
+Světové souhrny dělá `pipeline/build_world.py`, zásoby surovin `pipeline/build_reserves.py`
+(oba volá `build.py`).
 
 ## Struktura
 
@@ -112,18 +160,25 @@ pipeline/config.py     země, mapování názvů z API, barvy a pořadí zdrojů
 pipeline/common.py     čas a čtení/zápis raw souborů
 pipeline/fetch.py      energy-charts API -> data/raw/power, data/raw/flows
 pipeline/fetch_world.py  Ember API -> data/raw/world
+pipeline/fetch_reserves.py  Our World in Data (EIA, USGS) -> data/raw/world/reserves.json
 pipeline/build.py      data/raw/ -> site/data/ + build/energy.sqlite
 pipeline/build_world.py  světová část buildu
+pipeline/build_reserves.py  zásoby a potenciál (pohled Zásoby)
 pipeline/world_entities.json  české názvy, ISO kódy a regiony zemí světa (z tools/make_world.py)
 data/raw/power/<cc>/<yyyy-mm>.json   hodinová výroba podle zdroje + zatížení (MW = MWh/h, UTC)
 data/raw/flows/<cc>/<yyyy-mm>.json   hodinové toky se sousedy (MW, kladné = export z <cc>)
 data/raw/world/yearly/<kód>.json     roční data Emberu (TWh podle zdroje, čistý dovoz, spotřeba,
                                      g CO₂/kWh, kWh/obyv.); kód = ISO 3166 alfa-3 nebo region (world, eu, asia…)
 data/raw/world/monthly/<kód>.json    totéž po měsících (bez kWh/obyv.)
-site/                  statický web (index.html, app.js, world.js, style.css, europe.geojson,
+data/raw/world/reserves.json         zásoby ropy a plynu (m³), uhlí (t, EIA) a surovin pro baterie (t, USGS)
+                                     podle zemí a let; WLD = svět
+data/raw/world/uranium.json          zdroje uranu podle zemí (t U, Red Book), ručně vedená tabulka
+data/raw/world/potential.json        potenciál slunce (kWh/kWp za den) a větru na pevnině a na moři (PWh/rok)
+site/                  statický web (index.html, app.js, world.js, reserves.js, style.css, europe.geojson,
                        world.geojson, manifest)
 site/data/             generované souhrny pro web (commitují se)
-tools/                 jednorázové skripty: mapy (Natural Earth), názvy a regiony zemí, ikony
+tools/                 jednorázové skripty: mapy (Natural Earth), názvy a regiony zemí, ikony,
+                       potenciál slunce a větru (make_potential.py)
 docs/samples/          vzorové odpovědi API
 .github/workflows/daily.yml   denní Action (stažení, build, commit dat, nasazení na Pages)
 ```
@@ -142,6 +197,7 @@ docs/samples/          vzorové odpovědi API
 | `world/meta.json` | svět: země a regiony (české názvy, region, dostupné roky a měsíce), zdroje a barvy |
 | `world/yearly.json` | svět: všechny země a regiony × roky 2000–… (TWh podle zdroje, čistý dovoz, spotřeba, g CO₂/kWh, kWh/obyv.) + posledních 12 měsíců u zemí s měsíčními daty |
 | `world/monthly/<kód>.json` | svět: měsíční data jedné země nebo regionu (načítá se až v pohledu Výroba) |
+| `world/reserves.json` | pohled Zásoby: skupiny (paliva, slunce a vítr, baterie), za každou položku název, jednotka, rok, světový součet a zdroj; za každou zemi nejnovější hodnoty, poslední roční spotřeba elektřiny (Ember, pro srovnání s potenciálem větru), členové EU |
 
 ### Pohledy webu
 
@@ -165,6 +221,13 @@ Přepínač **Evropa | Svět** v hlavičce. Část Svět (Ember):
   mix zdrojů a vývoj od roku 2000 po letech nebo posledních 5 let po měsících (výroba, OZE,
   vítr + slunce, uhlí, g CO₂/kWh, Mt CO₂, spotřeba na obyvatele).
 
+- **Zásoby:** co která země má, ať už to využívá, nebo ne, ve třech skupinách: **Paliva** (ropa,
+  plyn, uhlí, uran), **Slunce a vítr** (roční výroba 1 kWp fotovoltaiky, technický potenciál větru
+  na pevnině a na moři v TWh za rok) a **Baterie** (lithium, kobalt, nikl, grafit, mangan). Mapa
+  podle zvolené položky, tabulka „kdo má co“ (celá skupina vedle sebe, pořadí ve světě, součet a
+  podíl na světě za svět, EU nebo kontinent) a detail země se vším, co má (u větru i kolikrát by
+  pokryl spotřebu elektřiny země).
+
 Toky po hranicích pro svět nejsou: nikdo je jednotně nepublikuje, Ember má jen roční/měsíční
 čistý dovoz za celou zemi.
 
@@ -179,6 +242,10 @@ Toky po hranicích pro svět nejsou: nikdo je jednotně nepublikuje, Ember má j
   `world_yearly(entity, year, field, value)` a `world_monthly(entity, month, field, value)`;
   `field` = zdroj (TWh), `net_imports` (TWh, kladné = dovoz), `demand` (TWh), `ci` (g CO₂/kWh),
   `kwh_pc` (kWh na obyvatele, jen ročně).
+- zásoby a potenciál: `world_reserves(entity, resource, year, value, unit)`; `resource` = `oil`, `gas`
+  (m³), `coal`, `lithium`, `cobalt`, `nickel`, `graphite`, `manganese` (t) po letech od 2000
+  (`entity = 'WLD'` = svět), `uranium` (t U, jeden údaj; `entity = 'other'` = ostatní země dohromady),
+  `solar` (kWh/kWp/day), `wind_onshore` a `wind_offshore` (PWh/yr).
 
 ```sql
 -- denní výroba ČR podle zdroje
@@ -187,6 +254,8 @@ SELECT day, source, gwh FROM power_daily_utc WHERE country = 'cz' AND day >= '20
 SELECT sum(mw) / 1000 FROM flows WHERE from_country = 'cz' AND to_country = 'de' AND ts LIKE '2026%';
 -- výroba ze slunce v Číně po letech (TWh)
 SELECT year, value FROM world_yearly WHERE entity = 'CHN' AND field = 'solar' ORDER BY year;
+-- zásoby ropy Norska po letech (mld. barelů)
+SELECT year, value / 0.158987 / 1e9 FROM world_reserves WHERE entity = 'NOR' AND resource = 'oil' ORDER BY year;
 ```
 
 ## Poznámky k API (ověřeno na živém API 26. 11. 2026)
@@ -230,6 +299,39 @@ SELECT year, value FROM world_yearly WHERE entity = 'CHN' AND field = 'solar' OR
 - Na mapě chybí šest malých ostrovních států (např. Maledivy, Nauru), které Natural Earth 1:50m
   nemá; v žebříčku a ve výrobě jsou.
 
+## Poznámky k zásobám surovin (ověřeno 30. 11. 2026)
+
+- **Co znamenají čísla:** *prokázané zásoby* = známá ložiska, která jdou vytěžit za dnešních cen
+  a technologií, bez ohledu na to, jestli se těží. Ložiska, která se nevyplatí, ani odhady
+  neobjevených zdrojů se nepočítají.
+- **Proč EIA přes Our World in Data:** EIA ve svém API a hromadném souboru (`INTL.zip`) dnes má jen
+  zásoby uhlí. Zásoby ropy a plynu drží OWID z archivních dat EIA do roku 2021.
+  Novější zdroje (OPEC Annual Statistical Bulletin, Energy Institute) automatické stahování
+  blokují (HTTP 402/403) a Energy Institute má zásoby jen do roku 2020.
+- **Stáří dat:** ropa a plyn stav 2021 (USA 2020, ve světovém součtu se proto sčítá nejnovější
+  hodnota každé země, ne řádek OWID „World“ za 2021, kterému USA chybí). Novější objevy chybí:
+  Guyana má v datech u ropy 0, přestože se tam od konce roku 2019 těží z nově objevených velkých ložisek.
+  Uhlí: EIA 2023 (2024 a 2025 jsou v EIA beze změny); jsou to staré odhady, které EIA přebírá.
+  Uhlí je černé i hnědé dohromady v tunách, energeticky se proto země nedají přesně porovnat.
+- **Uran:** Red Book (stav k 1. 1. 2025) uvádí v tabulce WNA zvlášť jen 12 zemí (Austrálie 29 %
+  světa, Kazachstán, Kanada, Rusko…), ostatní mají dohromady 390 tis. t U. USA, Uzbekistán nebo
+  Česko proto v pohledu mají „neuvedeno“.
+- Hodnoty starší než 5 let před nejnovějším rokem se na webu nezobrazují (např. Bahamy, plyn 1983).
+- **Suroviny pro baterie:** USGS (Mineral Commodity Summaries 2026, stav 2025) uvádí každý rok
+  zvlášť jen hlavní země, ostatní sčítá. Web proto bere jen nejnovější rok (země, která letos
+  v seznamu není, je v „ostatních“) a světový součet podle USGS. Hodnoty jsou obsah kovu
+  (u grafitu přírodní grafit). USGS sám data publikuje na ScienceBase, která skripty blokuje
+  (kontrola prohlížeče Cloudflare), proto přes Our World in Data.
+- **Slunce** je kvalita, ne množství: kolik kWh vyrobí za rok 1 kWp fotovoltaiky v průměru
+  země (Namibie a Chile ~1 960, Česko ~1 110, Velká Británie ~950). Nesčítá se ani nemá podíl
+  na světě. Island ve studii chybí.
+- **Vítr:** technický potenciál NREL (2013) je horní mez (kolik by daly turbíny na všech vhodných
+  místech), ne realistický plán. Bez tříd s kapacitním faktorem pod 18 %. U Srbska, Černé Hory a
+  Kosova chybí (NREL je má jako Jugoslávii) a část potenciálu USA je v řádku „Unassigned (Aljaška)“,
+  který se nezapočítává.
+- **Voda chybí:** otevřená data o technickém potenciálu vodních elektráren po zemích nejsou
+  (studie mají buď jen regiony, nebo body jednotlivých lokalit).
+
 ## Nasazení (později)
 
 1. Vytvořit veřejné repo na GitHubu a pushnout.
@@ -239,7 +341,9 @@ SELECT year, value FROM world_yearly WHERE entity = 'CHN' AND field = 'solar' OR
 4. Action `daily` běží v 4:17 UTC a jde spustit i ručně (Actions → daily → Run workflow), s volitelnými
    vstupy `countries`, `days`, `from`, `to`. Prvotní historii lze dotáhnout ručním spuštěním s `from`
    (job má limit ~6 h, celá historie se do něj vejde), nebo lokálně přes `make backfill` a commit.
-5. Action commitne změny v `data/raw/` a `site/data/`, nahraje `energy.sqlite.gz` do Release `latest`
+5. Action stahuje i zásoby paliv a surovin pro baterie (bez klíče; data se mění zhruba jednou
+   ročně). Potenciál slunce a větru a tabulka uranu se nestahují (viz výše).
+   Action commitne změny v `data/raw/` a `site/data/`, nahraje `energy.sqlite.gz` do Release `latest`
    a nasadí `site/` na Pages. Selhání stahování jedné země nasazení nezastaví (jen varování).
 6. Na stránce běhu (Summary) je krátký přehled: buď „already up to date“, nebo které země dostaly
    nová data a kolik souborů se commitlo.

@@ -277,3 +277,56 @@ select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid 
   .hourrow input[type=range] { height: 36px; }
   .card .more { display: block; padding: 12px 0 4px; }
 }
+/* ---------- Svět – Zásoby ---------- */
+.rz-filters { margin: 12px 0 10px; }
+.rz-table { width: 100%; border-collapse: separate; border-spacing: 0 2px; font-variant-numeric: tabular-nums; font-size: 14px; margin-top: 4px; }
+.rz-table th, .rz-table td { padding: 7px 6px; text-align: right; white-space: nowrap; }
+.rz-table td + td { border-left: 2px solid var(--card); } /* 2px surface gap between tinted cells */
+.rz-table td { border-radius: 4px; }
+.rz-table th:first-child, .rz-table td:first-child { text-align: left; white-space: normal; padding-left: 2px; }
+.rz-table thead th { font-weight: 600; vertical-align: bottom; padding: 0 2px; border-bottom: 1px solid var(--line); }
+.rz-table thead th:first-child { color: var(--muted); font-size: 13px; padding-bottom: 7px; }
+.rz-table thead button {
+  border: 0; background: none; font: inherit; color: var(--muted); cursor: pointer; width: 100%;
+  display: inline-flex; flex-direction: column; align-items: flex-end; gap: 1px; padding: 6px 4px 5px; min-height: 44px;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.rz-table thead button span { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; }
+.rz-table thead button b { font-weight: inherit; }
+.rz-table thead button b.sym { display: none; }
+.rz-table thead button i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.rz-table thead button small { font-weight: 400; font-size: 11.5px; color: var(--muted); }
+.rz-table thead th.on button { color: var(--text); border-bottom-color: var(--accent); }
+.rz-table tbody tr[data-c] { cursor: pointer; }
+.rz-table tbody tr[data-c]:hover td:first-child { color: var(--accent); }
+.rz-table td.z { color: var(--muted); }
+.rz-table .nm { display: flex; align-items: baseline; }
+.rz-table .rk { color: var(--muted); font-size: 12px; flex: none; width: 26px; }
+.rz-table tr.total td { font-weight: 700; border-bottom: 1px solid var(--line); border-radius: 0; }
+.rz-table tr.total small { display: block; font-weight: 400; color: var(--muted); font-size: 11.5px; }
+.more-btn {
+  display: block; width: 100%; margin: 8px 0 2px; padding: 10px; min-height: 42px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--accent); font: inherit; font-weight: 600; cursor: pointer;
+}
+/* phones: tighter cells, no swatches in the header (the column's colour is in its cells) */
+@media (max-width: 420px) {
+  .rz-table { font-size: 13px; }
+  .rz-table th, .rz-table td { padding: 7px 2px; }
+  .rz-table thead th { padding: 0 1px; }
+  .rz-table thead button { padding: 6px 1px 5px; }
+  .rz-table thead button span { font-size: 13px; }
+  .rz-table thead button i { display: none; }
+  .rz-table thead button small { font-size: 10.5px; }
+  .rz-table .rk { width: 19px; font-size: 11px; }
+}
+/* five columns (Baterie): chemical symbols instead of names; the names are in the picker above */
+@media (max-width: 520px) {
+  .rz-table.n5 thead button b.full { display: none; }
+  .rz-table.n5 thead button b.sym { display: inline; }
+}
+/* very narrow phones: five view tabs */
+@media (max-width: 350px) {
+  .tabs a { font-size: 13.5px; padding: 9px 2px; }
+}
+.sheet .rz-sheet td small { display: block; color: var(--muted); font-size: 11.5px; }
+.sheet .rz-sheet tr.grp th { text-align: left; color: var(--text); font-size: 13px; padding-top: 12px; }

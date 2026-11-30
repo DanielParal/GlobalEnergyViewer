@@ -84,6 +84,12 @@ jobs:
           fi
           python pipeline/fetch_world.py
 
+      - name: Fetch reserves (EIA, USGS via Our World in Data)
+        # 8 small CSVs, no key; the data change about once a year. Uranium (Red Book) and the
+        # potential of solar and wind (finished studies) are not downloaded, see README
+        continue-on-error: true
+        run: python pipeline/fetch_reserves.py
+
       - name: Build
         run: python pipeline/build.py
 
@@ -109,7 +115,7 @@ jobs:
           gzip -9 -k -f build/energy.sqlite
           gh release view latest >/dev/null 2>&1 || \
             gh release create latest --title "Latest data (SQLite)" \
-              --notes "build/energy.sqlite rebuilt daily from data/raw. Data: energy-charts.info (Fraunhofer ISE), originally ENTSO-E, CC BY 4.0; world tables: Ember, CC BY 4.0."
+              --notes "build/energy.sqlite rebuilt daily from data/raw. Data: energy-charts.info (Fraunhofer ISE), originally ENTSO-E, CC BY 4.0; world tables: Ember, CC BY 4.0; reserves: U.S. EIA and USGS via Our World in Data, CC BY 4.0, uranium: OECD-NEA/IAEA Red Book via World Nuclear Association; solar: World Bank/Solargis, wind: NREL, both CC BY 4.0."
           gh release upload latest build/energy.sqlite.gz --clobber
 
       - uses: actions/configure-pages@v5
