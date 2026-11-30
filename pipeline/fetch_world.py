@@ -35,7 +35,7 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
-from common import clean_number, merge_rows, write_if_changed  # noqa: E402
+from common import clean_number, merge_rows, read_key, write_if_changed  # noqa: E402
 
 log = logging.getLogger("fetch_world")
 CACHE = config.CACHE_DIR / "world"
@@ -53,14 +53,7 @@ DATASETS = [
 
 
 def api_key() -> str | None:
-    key = os.environ.get(config.EMBER_KEY_ENV, "").strip()
-    env = config.ROOT / ".env"
-    if not key and env.exists():
-        for line in env.read_text(encoding="utf-8").splitlines():
-            m = re.match(rf"\s*(?:export\s+)?{config.EMBER_KEY_ENV}\s*=\s*['\"]?([^'\"\s#]+)", line)
-            if m:
-                key = m.group(1)
-    return key or None
+    return read_key(config.EMBER_KEY_ENV)
 
 
 def params_for(dataset: str, resolution: str) -> dict:

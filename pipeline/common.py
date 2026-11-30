@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -26,6 +28,20 @@ def parse_hour(s: str) -> datetime:
 
 def month_of(t: str) -> str:
     return t[:7]
+
+
+# --------------------------------------------------------------------------
+# API keys: environment variable, else the git-ignored .env in the repo root
+# --------------------------------------------------------------------------
+def read_key(name: str) -> str | None:
+    key = os.environ.get(name, "").strip()
+    env = config.ROOT / ".env"
+    if not key and env.exists():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            m = re.match(rf"\s*(?:export\s+)?{name}\s*=\s*['\"]?([^'\"\s#]+)", line)
+            if m:
+                key = m.group(1)
+    return key or None
 
 
 # --------------------------------------------------------------------------
@@ -74,7 +90,8 @@ def render_raw(header: dict, rows: dict[str, dict[str, float | None]], kind: str
     """Stable, diff-friendly JSON: header fields, then one line per hour (per market time
     unit for prices)."""
     keys = sorted({k for r in rows.values() for k in r}, key=series_sort_key(kind))
-    ndigits = 2 if kind == "price" else 1  # prices keep their cents (-0.01 EUR/MWh is common)
+    # prices keep their cents (-0.01 EUR/MWh is common); storage in TWh needs a few decimals
+    ndigits = {"price": 2, "gas_storage": 3}.get(kind, 1)
     lines = ["{"]
     for k, v in header.items():
         lines.append(f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)},")

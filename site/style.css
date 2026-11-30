@@ -65,7 +65,8 @@ a { color: var(--accent); }
   font-weight: 650; font-size: 14px;
 }
 .area a.active { background: var(--accent); color: var(--card); }
-body[data-area="eu"] .only-world, body[data-area="world"] .only-eu { display: none !important; }
+body:not([data-area="eu"]) .only-eu, body:not([data-area="world"]) .only-world,
+body:not([data-area="gas"]) .only-gas { display: none !important; }
 .tabs a {
   padding: 6px 14px; border-radius: 999px; text-decoration: none;
   color: var(--muted); font-weight: 600;

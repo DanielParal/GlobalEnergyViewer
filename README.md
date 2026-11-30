@@ -5,7 +5,8 @@ zemích vyrábí, z jakých zdrojů, kam teče přes hranice a za kolik se obcho
 hodinová a čtvrthodinová data), a jak
 vypadá výroba elektřiny ve zbytku světa (část **Svět**, měsíční a roční data) včetně toho, co
 která země má: zásoby ropy, plynu, uhlí a uranu, potenciál slunce a větru a zásoby surovin pro
-baterie. Běží bez serveru:
+baterie. Část **Plyn** ukazuje naplnění zásobníků plynu a fyzické toky plynu přes hranice.
+Běží bez serveru:
 data se stahují skriptem do JSON souborů v repu, web je statická stránka.
 
 Data:
@@ -18,6 +19,13 @@ Data:
   které Energy-Charts pod touto licencí publikuje (CZ, DE-LU, AT, PL, HU, SI, CH, FR, BE, NL, DK1, DK2,
   IT-North, NO2, SE4). Ceny ostatních zón (mj. **Slovensko**) jsou „jen pro soukromé a interní použití“,
   proto se nestahují (viz Poznámky k API). Upraveno: hodinové, denní a měsíční průměry, minima a maxima.
+- **Toky plynu:** [ENTSOG Transparency Platform](https://transparency.entsog.eu/), fyzické toky
+  (Physical Flow) na propojovacích bodech, bez klíče. Podle podmínek ENTSOG TP (čl. 5.2) se citují
+  jako „ENTSOG TP [DD-MM-RRRR] https://transparency.entsog.eu/“ s datem stažení (na webu v patičce).
+  Není to otevřená licence, podmínky ale stahování přes API a další použití s uvedením zdroje
+  dovolují. Upraveno: součty bodů po hranicích bez dvojího započtení (viz Poznámky k plynu), průměry.
+- **Zásobníky plynu:** [GIE AGSI](https://agsi.gie.eu), bezplatný API klíč. Podle pravidel AGSI
+  („Data Usage“) se data smí libovolně používat a upravovat s povinným uvedením „GIE AGSI“ jako zdroje.
 - **Svět:** [Ember](https://ember-energy.org) (roční a měsíční data o elektřině), licence
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Upraveno: součty za období,
   podíly a průměry dopočítané.
@@ -65,6 +73,19 @@ make fetch-world   # ~20 s, všechny země světa
 make build
 ```
 
+Část **Plyn**: toky (ENTSOG) klíč nepotřebují, zásobníky (GIE AGSI) ano. Bezplatný klíč získáš
+registrací na [agsi.gie.eu/account](https://agsi.gie.eu/account) (po přihlášení je v profilu)
+a přidáš ho do `.env` vedle klíče Emberu:
+
+```bash
+echo 'AGSI_API_KEY=…tvůj klíč…' >> .env
+make fetch-gas                                              # posledních 10 dní, ~20 s
+python3 pipeline/fetch_gas.py --only storage --from 2020-01-01  # jednou: historie zásobníků (~200 dotazů, ~4 min)
+make build
+```
+
+Bez klíče se zásobníky přeskočí (jen varování) a v části Plyn je jen pohled Toky.
+
 Pohled Svět → Zásoby klíč nepotřebuje:
 
 ```bash
@@ -90,6 +111,7 @@ python3 -m http.server -d site 8000
 | `make fetch` | rychlý debug: ČR, poslední 3 dny (výroba, toky i ceny) |
 | `make fetch-all` | všechny země a cenové zóny z `pipeline/config.py`, posledních 5 dní + dnešek (ceny i zítřek; jako denní Action, ~19 min) |
 | `make fetch-prices` | jen ceny všech zón: včera, dnes a zítra (jako odpolední Action, ~8 min) |
+| `make fetch-gas` | plyn: toky (ENTSOG) a zásobníky (GIE AGSI, s klíčem), posledních 10 dní |
 | `make backfill FROM=2024-01-01 [TO=2024-12-31]` | historie po 3měsíčních dotazech |
 | `make fetch-world` | svět z Emberu: roční (od 2000) a měsíční data všech zemí a regionů |
 | `make fetch-reserves` | zásoby ropy, plynu, uhlí (EIA) a surovin pro baterie (USGS) podle zemí přes Our World in Data, bez klíče |
@@ -157,12 +179,31 @@ python pipeline/fetch_reserves.py [--dry-run] [--no-cache] [--verbose]
   `tools/make_potential.py` (`make potential`) je jednou stáhne (dvě xlsx, čtou se bez dalších
   knihoven) a zapíše `data/raw/world/potential.json`.
 
+### fetch_gas.py
+
+```
+python pipeline/fetch_gas.py [--only flows|storage] [--days 10] [--from 2025-01-01 [--to …]] [--no-cache] [--verbose]
+```
+
+- **Toky (ENTSOG):** nejdřív seznam propojovacích bodů (`/interconnections`), z něj body přes
+  hranice (přepravní soustava ↔ přepravní soustava) a výstupy LNG terminálů do sítě; ukládá se do
+  `data/raw/gas_flows/points.json` (staré body zůstávají kvůli historii). Pak denní fyzické toky
+  (`/operationaldata`, `indicator=Physical Flow`) po týdnech (~5 MB, ~6 s na dotaz, mezi dotazy 2 s)
+  a z nich jen výstupy a vstupy operátorů na těchto bodech (~300 hodnot za den, GWh/d).
+  Denní běh bere posledních 10 dní (ENTSOG zpětně opravuje předběžné hodnoty). Historie od 1. 1. 2025:
+  ~100 dotazů, ~13 min.
+- **Zásobníky (GIE AGSI):** po zemích (`?country=cz`) a za EU (`?type=eu`), stránky po 300 dnech,
+  klíč v hlavičce `x-key`, pauza 1,1 s (limit 60 dotazů/min). Neplatný klíč vrací HTTP 200 s chybovou
+  zprávou místo dat; skript ji pozná a nic nezapíše. Ukládá % naplnění, TWh v zásobnících, pracovní
+  objem, vtláčení a těžbu (GWh/d) a roční spotřebu země. Dny se stavem `N` (bez dat) se přeskočí.
+- Selhání jedné části (nebo jedné země) ostatní nezastaví; souhrn na konci, nenulový návratový kód.
+
 ### build.py
 
 Bez sítě, deterministický (stejná vstupní data = byte po bytu stejný výstup, ověřeno).
 Čte `data/raw/`, zapisuje `site/data/` a `build/energy.sqlite`, staré soubory v `site/data/` maže.
 Světové souhrny dělá `pipeline/build_world.py`, zásoby surovin `pipeline/build_reserves.py`,
-ceny `pipeline/build_prices.py` (všechny volá `build.py`). Když stavba cen (a dalších nových
+ceny `pipeline/build_prices.py`, plyn `pipeline/build_gas.py` (všechny volá `build.py`). Když stavba cen (a dalších nových
 částí) spadne, zůstanou na webu jejich předchozí soubory a zbytek se postaví normálně
 (v Action jen varování).
 
@@ -173,6 +214,8 @@ pipeline/config.py     země, mapování názvů z API, barvy a pořadí zdrojů
 pipeline/common.py     čas a čtení/zápis raw souborů
 pipeline/fetch.py      energy-charts API -> data/raw/power, data/raw/flows, data/raw/price
 pipeline/build_prices.py  ceny pro pohled Ceny
+pipeline/fetch_gas.py  ENTSOG (toky) a GIE AGSI (zásobníky) -> data/raw/gas_flows, data/raw/gas_storage
+pipeline/build_gas.py  část Plyn
 pipeline/fetch_world.py  Ember API -> data/raw/world
 pipeline/fetch_reserves.py  Our World in Data (EIA, USGS) -> data/raw/world/reserves.json
 pipeline/build.py      data/raw/ -> site/data/ + build/energy.sqlite
@@ -183,6 +226,10 @@ data/raw/power/<cc>/<yyyy-mm>.json   hodinová výroba podle zdroje + zatížen�
 data/raw/flows/<cc>/<yyyy-mm>.json   hodinové toky se sousedy (MW, kladné = export z <cc>)
 data/raw/price/<yyyy-mm>.json        ceny day-ahead všech zón v jednom souboru (EUR/MWh, řádek = začátek
                                      obchodního intervalu v UTC: 15 min od 1. 10. 2025, dříve 60 min)
+data/raw/gas_flows/<yyyy-mm>.json    fyzické toky plynu po plynárenských dnech (GWh/d), řada =
+                                     operátor|bod|směr (klíče ENTSOG); points.json = seznam bodů,
+                                     downloaded.txt = datum posledního stažení (pro citaci ENTSOG)
+data/raw/gas_storage/<cc>/<rok>.json zásobníky plynu po plynárenských dnech (% naplnění, TWh, GWh/d); eu = EU
 data/raw/world/yearly/<kód>.json     roční data Emberu (TWh podle zdroje, čistý dovoz, spotřeba,
                                      g CO₂/kWh, kWh/obyv.); kód = ISO 3166 alfa-3 nebo region (world, eu, asia…)
 data/raw/world/monthly/<kód>.json    totéž po měsících (bez kWh/obyv.)
@@ -190,8 +237,8 @@ data/raw/world/reserves.json         zásoby ropy a plynu (m³), uhlí (t, EIA) 
                                      podle zemí a let; WLD = svět
 data/raw/world/uranium.json          zdroje uranu podle zemí (t U, Red Book), ručně vedená tabulka
 data/raw/world/potential.json        potenciál slunce (kWh/kWp za den) a větru na pevnině a na moři (PWh/rok)
-site/                  statický web (index.html, app.js, world.js, reserves.js, prices.js, style.css, europe.geojson,
-                       world.geojson, manifest)
+site/                  statický web (index.html, app.js, world.js, reserves.js, prices.js, gas.js,
+                       flowmap.js = mapa toků pro elektřinu i plyn, style.css, europe.geojson, world.geojson, manifest)
 site/data/             generované souhrny pro web (commitují se)
 tools/                 jednorázové skripty: mapy (Natural Earth), názvy a regiony zemí, ikony,
                        potenciál slunce a větru (make_potential.py)
@@ -214,6 +261,10 @@ docs/samples/          vzorové odpovědi API
 | `prices/monthly.json` | totéž po měsících |
 | `prices/hourly/<yyyy-mm>.json` | hodinové průměry cen všech zón (krok „hodina“); generuje se, **necommituje** |
 | `prices/day/<yyyy-mm-dd>.json` | ceny po 15 minutách za posledních 14 dní a zítřek (pohled Dnes, ~10 kB za den) |
+| `gas/meta.json` | plyn: období toků, hranice, státy (názvy, středy pro mapu, LNG), datum stažení z ENTSOG; země se zásobníky |
+| `gas/flows_daily/<rok>.json` | denní GWh/d pro každou hranici v obou směrech a LNG do sítě po státech (~150 kB za rok) |
+| `gas/storage/<cc>.json` | zásobníky jedné země (nebo `eu`) po letech a dnech roku: % naplnění a TWh (načítá se až po výběru země) |
+| `gas/storage_latest.json` | nejnovější den za každou zemi: %, TWh, pracovní objem, vtláčení/těžba, roční spotřeba, % před týdnem, loni a průměr 5 let |
 | `world/meta.json` | svět: země a regiony (české názvy, region, dostupné roky a měsíce), zdroje a barvy |
 | `world/yearly.json` | svět: všechny země a regiony × roky 2000–… (TWh podle zdroje, čistý dovoz, spotřeba, g CO₂/kWh, kWh/obyv.) + posledních 12 měsíců u zemí s měsíčními daty |
 | `world/monthly/<kód>.json` | svět: měsíční data jedné země nebo regionu (načítá se až v pohledu Výroba) |
@@ -230,7 +281,17 @@ docs/samples/          vzorové odpovědi API
   hodinách, dnech nebo měsících. Záporné ceny červeně, u denního kroku rozpětí min–max a pod grafem
   počet hodin se zápornou cenou. Porovnání až šesti zón v jednom grafu a srovnání průměrů všech zón.
 
-Přepínač **Evropa | Svět** v hlavičce. Část Svět (Ember):
+Přepínač **Evropa | Svět | Plyn** v hlavičce. Část Plyn:
+
+- **Zásobníky** (GIE AGSI): naplnění zásobníků v zemi nebo v celé EU (%, TWh z pracovního objemu,
+  změna za týden, proti loňsku a proti průměru předchozích 5 let, poměr k roční spotřebě), průběh roku
+  v % nebo TWh proti loňsku a rozpětí předchozích pěti let, srovnání všech zemí. Bez klíče AGSI se
+  pohled skryje.
+- **Toky** (ENTSOG): stejná mapa jako u elektřiny, šipky = čistý tok plynovody přes hranici
+  (průměr GWh/d za den nebo období), barva státu = saldo plynovodů, detail státu a hranice;
+  pod mapou LNG dodané z terminálů do sítě.
+
+Část Svět (Ember):
 
 - **Výroba:** mix zdrojů po měsících (~90 zemí a regionů) nebo po letech od roku 2000 (~210 zemí),
   v TWh nebo v %, se spotřebou. Souhrn: výroba, spotřeba, saldo, podíl OZE, bezemisní zdroje
@@ -274,6 +335,8 @@ Toky po hranicích pro svět nejsou: nikdo je jednotně nepublikuje, Ember má j
   (m³), `coal`, `lithium`, `cobalt`, `nickel`, `graphite`, `manganese` (t) po letech od 2000
   (`entity = 'WLD'` = svět), `uranium` (t U, jeden údaj; `entity = 'other'` = ostatní země dohromady),
   `solar` (kWh/kWp/day), `wind_onshore` a `wind_offshore` (PWh/yr).
+- plyn: `gas_flows(day, from_country, to_country, gwh)` (odhad toku na hranici, viz Poznámky k plynu),
+  `gas_lng(day, country, gwh)`, `gas_storage(country, day, full_pct, gas_twh, wgv_twh, injection_gwh, withdrawal_gwh)`.
 
 ```sql
 -- denní výroba ČR podle zdroje
@@ -282,6 +345,8 @@ SELECT day, source, gwh FROM power_daily_utc WHERE country = 'cz' AND day >= '20
 SELECT sum(mw) / 1000 FROM flows WHERE from_country = 'cz' AND to_country = 'de' AND ts LIKE '2026%';
 -- hodiny se zápornou cenou v Česku po měsících
 SELECT substr(ts, 1, 7) AS month, sum(minutes) / 60.0 FROM prices WHERE zone = 'cz' AND eur_mwh < 0 GROUP BY month;
+-- plyn z Norska do Německa po měsících (TWh)
+SELECT substr(day, 1, 7) AS month, round(sum(gwh) / 1000, 1) FROM gas_flows WHERE from_country = 'no' AND to_country = 'de' GROUP BY month;
 -- výroba ze slunce v Číně po letech (TWh)
 SELECT year, value FROM world_yearly WHERE entity = 'CHN' AND field = 'solar' ORDER BY year;
 -- zásoby ropy Norska po letech (mld. barelů)
@@ -370,18 +435,49 @@ SELECT year, value / 0.158987 / 1e9 FROM world_reserves WHERE entity = 'NOR' AND
 - **Voda chybí:** otevřená data o technickém potenciálu vodních elektráren po zemích nejsou
   (studie mají buď jen regiony, nebo body jednotlivých lokalit).
 
+## Poznámky k plynu (ověřeno 30. 11. 2026)
+
+- **ENTSOG** (`https://transparency.entsog.eu/api/v1`, bez klíče): endpoint `aggregateddata`
+  (agregace po zónách) dnes vrací „No result found“, proto se toky skládají z jednotlivých bodů
+  (`operationaldata`). Hodnoty jsou v kWh/d, často jako text, prázdný text = bez hodnoty; jeden
+  dotaz smí běžet nejvýš 60 s, proto po týdnech. Plynárenský den začíná v 6:00 SEČ (`periodFrom`).
+- **Tok na hranici je odhad.** ENTSOG uvádí každý bod jednou za každou dvojici operátorů a týž plyn
+  často hlásí víckrát: výstup na jedné straně a vstup na druhé, dva operátoři na jedné straně, nebo
+  fyzický bod i virtuální bod (VIP), který ho zahrnuje. `build_gas.py` proto: (1) na bodu bere vstupy
+  přijímajících operátorů (každý jednou), výstupy jen když vstup chybí; (2) VIP pojmenovaný po místě
+  (VIP Brandov, VIP Oberkappel) tvoří s fyzickými body skupinu a počítá se větší z obou; (3) VIP
+  pojmenovaný po trzích (VIP TTF-THE-H) pokrývá celou hranici: bere se větší ze součtu zbylých bodů a
+  součtu takových VIP. Příklad 27. 11. 2026: NL → DE vychází 598 GWh/d (prostý součet všech hlášení
+  by dal 1 571), CH → IT 270 (místo 541). Hranice, kde operátoři hlásí jen část bodů, mohou vycházet
+  nižší, než je skutečnost (např. DE → CZ, kde většina bodů nemá data).
+- **Chybějící body ve zdroji (ověřeno na datech 2025–2026):** z norských plynovodů do Německa hlásí
+  fyzický tok jen Dornum, Emden (Europipe I, Norpipe) nehlásí žádný operátor, takže Norsko → Německo
+  vychází ~600–700 GWh/d místo zhruba dvojnásobku. Britští operátoři (po brexitu mimo ENTSOG) hlásí
+  jen občas (Norsko → Velká Británie je v datech jen za 8/2025 a 11/2026). Součet za období se proto
+  počítá jako průměr jen přes dny s daty. LNG do EU za rok 2025 (1 562 TWh ≈ 145 mld. m³) odpovídá
+  publikovaným číslům.
+- Na mapě jsou i dodavatelé mimo EU (Norsko, Alžírsko, Libye, Turecko jako vstup TurkStreamu a TAP,
+  Ukrajina, Bělorusko, Rusko), pokud mají bod v ENTSOG. LNG se do salda plynovodů nepočítá a je v kartě
+  pod mapou (výstup terminálů do sítě, ne vykládka lodí).
+- **GIE AGSI** (`https://agsi.gie.eu/api`): klíč v hlavičce `x-key`, bez něj nebo se špatným klíčem
+  HTTP 200 a text chyby místo dat. Data se zveřejňují jednou denně (19:30 SEČ), ranní běh Action tak
+  má předchozí plynárenský den. Velká Británie je od 31. 12. 2020 mezi zeměmi mimo EU (`gb`).
+  Parser je otestovaný na odpovědích ve formátu z dokumentace API (v013); se skutečným klíčem ověř
+  první stažení (`python pipeline/fetch_gas.py --only storage --days 3 -v`).
+
 ## Nasazení (později)
 
 1. Vytvořit veřejné repo na GitHubu a pushnout.
 2. Settings → Pages → Source: **GitHub Actions**.
 3. Settings → Secrets and variables → Actions → **New repository secret**: `EMBER_API_KEY` = klíč
    od Emberu. Bez něj Action světová data přeskočí (jen varování) a Evropa se aktualizuje dál.
+   Stejně tak `AGSI_API_KEY` = klíč GIE AGSI pro zásobníky plynu (bez něj se stahují jen toky plynu).
 4. Action `daily` běží v 4:17 UTC (všechno) a ve 13:07 UTC (jen ceny: zítřejší aukce se zveřejňuje
    kolem 12:45 SEČ; build a nasazení proběhnou celé). Jde spustit i ručně (Actions → daily → Run
    workflow), s volitelnými vstupy `countries`, `endpoints`, `days`, `from`, `to`. Prvotní historii lze dotáhnout ručním spuštěním s `from`
    (job má limit ~6 h, celá historie se do něj vejde), nebo lokálně přes `make backfill` a commit.
-5. Action stahuje i zásoby paliv a surovin pro baterie (bez klíče; data se mění zhruba jednou
-   ročně). Potenciál slunce a větru a tabulka uranu se nestahují (viz výše).
+5. Action stahuje i toky plynu z ENTSOG (bez klíče), zásobníky plynu (s klíčem) a zásoby paliv
+   a surovin pro baterie (bez klíče; data se mění zhruba jednou ročně). Potenciál slunce a větru a tabulka uranu se nestahují (viz výše).
    Action commitne změny v `data/raw/` a `site/data/`, nahraje `energy.sqlite.gz` do Release `latest`
    a nasadí `site/` na Pages. Selhání stahování jedné země nasazení nezastaví (jen varování).
 6. Na stránce běhu (Summary) je krátký přehled: buď „already up to date“, nebo které země dostaly

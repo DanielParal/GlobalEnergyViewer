@@ -273,6 +273,37 @@ PRICE_BZN = {z[0]: z[1] for z in PRICE_ZONES}
 
 
 # ==========================================================================
+# Natural gas (fetch_gas.py, build_gas.py)
+# ==========================================================================
+# Physical flows: ENTSOG Transparency Platform, no key. Terms of use (TRA0394, 5.2): quote as
+# "ENTSOG TP [DD-MM-YYYY] https://transparency.entsog.eu/" with the date of the download.
+ENTSOG_API = "https://transparency.entsog.eu/api/v1"
+ENTSOG_WINDOW_DAYS = 7      # one request per week: ~5 MB, ~6 s (a query may run 60 s at most)
+ENTSOG_PAUSE_S = 2
+GAS_FLOWS_RAW_DIR = RAW_DIR / "gas_flows"
+GAS_DEFAULT_DAYS = 10       # the daily run re-downloads this many days (ENTSOG revises provisional values)
+# ENTSOG country keys -> our codes (lower case otherwise); countries left out of the map
+GAS_CODE_MAP = {}
+GAS_SKIP = {"sm"}           # San Marino: a distribution point inside Italy
+# Gas-only places for the map (outside COUNTRY_INFO): pipelines from North Africa
+GAS_EXTRA = {
+    "dz": {"name": "Alžírsko", "center": [3.0, 35.8]},
+    "ly": {"name": "Libye", "center": [14.0, 31.6]},
+}
+# Storage: GIE AGSI+, free key (https://agsi.gie.eu/account) sent as header x-key; read from the
+# environment variable AGSI_API_KEY or the git-ignored .env. Rate limit 60 calls / minute.
+AGSI_API = "https://agsi.gie.eu/api"
+AGSI_KEY_ENV = "AGSI_API_KEY"
+AGSI_PAUSE_S = 1.1
+GAS_STORAGE_RAW_DIR = RAW_DIR / "gas_storage"
+# 'eu' = the EU total (type=eu); countries with storage in AGSI (EU + Ukraine, Serbia, United Kingdom)
+AGSI_COUNTRIES = ["eu", "at", "be", "bg", "hr", "cz", "dk", "fr", "de", "hu", "it", "lv", "nl", "pl", "pt",
+                  "ro", "sk", "es", "se", "ua", "rs", "gb"]
+AGSI_NAMES = {"eu": "EU", "gb": "Velká Británie"}
+GAS_ATTRIBUTION = "Plyn: toky ENTSOG TP (transparency.entsog.eu), zásobníky GIE AGSI"
+
+
+# ==========================================================================
 # World: yearly and monthly data from Ember (fetch_world.py, build_world.py)
 # ==========================================================================
 # Free API key: https://ember-energy.org/data/api/ - read from the environment

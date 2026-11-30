@@ -17,6 +17,8 @@
   <script src="world.js" defer></script>
   <script src="reserves.js" defer></script>
   <script src="prices.js" defer></script>
+  <script src="flowmap.js" defer></script>
+  <script src="gas.js" defer></script>
 </head>
 <body data-area="eu">
   <header class="top">
@@ -24,6 +26,7 @@
     <nav class="area" aria-label="Oblast">
       <a href="#/vyroba" data-area="eu">Evropa</a>
       <a href="#/svet/vyroba" data-area="world">Svět</a>
+      <a href="#/plyn/zasobniky" data-area="gas">Plyn</a>
     </nav>
     <nav class="tabs" aria-label="Pohledy">
       <a href="#/vyroba" data-view="vyroba" class="only-eu">Výroba</a>
@@ -35,6 +38,8 @@
       <a href="#/svet/zebricek" data-view="svet/zebricek" class="only-world">Žebříček</a>
       <a href="#/svet/srovnani" data-view="svet/srovnani" class="only-world">Srovnání</a>
       <a href="#/svet/zasoby" data-view="svet/zasoby" class="only-world">Zásoby</a>
+      <a href="#/plyn/zasobniky" data-view="plyn/zasobniky" class="only-gas">Zásobníky</a>
+      <a href="#/plyn/toky" data-view="plyn/toky" class="only-gas">Toky</a>
     </nav>
   </header>
 
@@ -220,6 +225,70 @@
       </div>
     </section>
 
+    <!-- ================= Plyn – Zásobníky ================= -->
+    <section id="view-plyn-zasobniky" class="view" hidden>
+      <div class="filters picks">
+        <label class="pick"><span class="lbl">Země</span> <select id="gs-country"></select></label>
+        <div class="seg" id="gs-unit" role="group" aria-label="Jednotka">
+          <button data-v="pct">%</button>
+          <button data-v="twh">TWh</button>
+        </div>
+      </div>
+      <p class="notice" id="gs-notice" hidden></p>
+      <div class="card">
+        <div class="card-head"><h2 id="gs-title">Zásobníky plynu</h2><span class="muted" id="gs-date"></span></div>
+        <div class="kpis six" id="gs-kpis"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Průběh roku</h2><span class="muted" id="gs-unit-label"></span></div>
+        <div class="legend static" id="gs-legend"></div>
+        <div id="chart-gas-year" class="chart"></div>
+        <p class="hint">Naplnění = plyn v zásobnících / jejich pracovní objem. Letošek proti loňsku a proti rozpětí předchozích
+          pěti let ve stejný den. Zásobníky se plní od jara do podzimu a v topné sezóně se z nich těží.</p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Všechny země</h2><span class="muted">naplnění v %, svislá čárka = loni</span></div>
+        <div id="chart-gas-rank" class="chart"></div>
+        <p class="hint">Klepnutím na zemi ji zobrazíte.</p>
+      </div>
+    </section>
+
+    <!-- ================= Plyn – Toky ================= -->
+    <section id="view-plyn-toky" class="view" hidden>
+      <div class="filters">
+        <div class="seg" id="gf-period" role="group" aria-label="Období">
+          <button data-v="day">Den</button>
+          <button data-v="7d">7 dní</button>
+          <button data-v="30d">30 dní</button>
+          <button data-v="ytd">Letos</button>
+          <button data-v="lastyear">Loni</button>
+        </div>
+        <div class="dayrow">
+          <button class="icon" id="gf-prev" aria-label="Předchozí">‹</button>
+          <input type="date" id="gf-date" aria-label="Den">
+          <button class="icon" id="gf-next" aria-label="Další">›</button>
+        </div>
+      </div>
+      <p class="notice" id="gf-notice" hidden></p>
+      <div class="map-wrap">
+        <div id="gmap" class="chart map"></div>
+        <div class="map-caption" id="gf-caption"></div>
+      </div>
+      <div class="map-legend">
+        <span><i class="sw imp"></i>čistý dovoz</span>
+        <span><i class="sw neu"></i>vyrovnané</span>
+        <span><i class="sw exp"></i>čistý vývoz</span>
+        <span><i class="arrow"></i>tok (tloušťka = objem)</span>
+      </div>
+      <p class="hint">Fyzické toky plynu plynovody přes hranice, průměr za plynárenský den (6:00–6:00) v GWh. Barva státu = saldo
+        plynovodů (LNG se nepočítá). Klepněte na stát nebo šipku pro detail. 1 GWh ≈ 0,1 mil. m³ plynu.</p>
+      <div class="card" id="gf-lng-card" hidden>
+        <div class="card-head"><h2>LNG do sítě</h2><span class="muted">průměr za den</span></div>
+        <div id="chart-gas-lng" class="chart"></div>
+        <p class="hint">Zkapalněný plyn dovezený loděmi, který terminály posílají do plynovodů.</p>
+      </div>
+    </section>
+
     <!-- ================= Svět – Výroba ================= -->
     <section id="view-svet-vyroba" class="view" hidden>
       <div class="filters">
@@ -390,6 +459,10 @@
       OECD-NEA a IAEA, Red Book, přes <a href="https://world-nuclear.org/information-library/nuclear-fuel-cycle/uranium-resources/supply-of-uranium" rel="noopener">World Nuclear Association</a>;
       slunce: <a href="https://globalsolaratlas.info/global-pv-potential-study" rel="noopener">Global Solar Atlas</a> (Světová banka, Solargis, CC BY 4.0);
       vítr: <a href="https://data.openei.org/submissions/273" rel="noopener">NREL</a> (CC BY 4.0).</span>
+    <span class="only-gas">Toky plynu: <a href="https://transparency.entsog.eu/" rel="noopener">ENTSOG TP [<span id="entsog-date"></span>]
+      https://transparency.entsog.eu/</a>; upraveno (součty propojovacích bodů na hranicích bez dvojího započtení, průměry za období).
+      Zásobníky: <a href="https://agsi.gie.eu" rel="noopener">GIE AGSI</a>. Mapa: Natural Earth.</span>
+    <span id="updated-gas" class="only-gas"></span>
     <span id="updated" class="only-eu"></span>
     <span id="updated-world" class="only-world"></span>
   </footer>

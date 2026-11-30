@@ -23,6 +23,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_gas  # noqa: E402
 import build_prices  # noqa: E402
 import build_reserves  # noqa: E402
 import build_world  # noqa: E402
@@ -670,7 +671,7 @@ CREATE VIEW net_export_hourly AS
 
 
 def build_sqlite(power: dict, borders: dict, tl: Timeline, power_meta: dict, path: Path, world: dict | None,
-                 reserves: dict | None, prices: dict | None = None):
+                 reserves: dict | None, prices: dict | None = None, gas: dict | None = None):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".sqlite.tmp")
     if tmp.exists():
@@ -715,6 +716,8 @@ def build_sqlite(power: dict, borders: dict, tl: Timeline, power_meta: dict, pat
         build_reserves.to_sqlite(con, reserves)
     if prices and "_data" in prices:
         build_prices.to_sqlite(con, prices)
+    if gas:
+        build_gas.to_sqlite(con, gas)
     con.commit()
     con.close()
     tmp.replace(path)
@@ -758,6 +761,7 @@ def main(argv=None) -> int:
     borders = merge_borders(flows, tl)
     flows_meta = build_flows(borders, tl, out)
     prices = guarded(out, "prices", "prices", build_prices.build, out)
+    gas = guarded(out, "gas", None, build_gas.build, out)
     world = build_world.build(out, set(power_meta))
     reserves = build_reserves.build(out, world)
     # Europe code (iso2, 'uk' for GB) -> world entity, for links between the two parts of the site
@@ -768,7 +772,7 @@ def main(argv=None) -> int:
     log.info("site/data: %d files, %d changed, %d removed", len(out.written), out.changed, removed)
 
     if not args.no_sqlite:
-        build_sqlite(power, borders, tl, power_meta, config.SQLITE_PATH, world, reserves, prices)
+        build_sqlite(power, borders, tl, power_meta, config.SQLITE_PATH, world, reserves, prices, gas)
         log.info("sqlite: %s (%.1f MB)", config.SQLITE_PATH.relative_to(config.ROOT),
                  config.SQLITE_PATH.stat().st_size / 1e6)
     return 0

@@ -109,6 +109,26 @@ jobs:
         continue-on-error: true
         run: python pipeline/fetch_reserves.py
 
+      - name: Fetch gas (ENTSOG flows, GIE AGSI storage)
+        # ENTSOG needs no key (~2 requests). AGSI needs the repository secret AGSI_API_KEY (free key:
+        # https://agsi.gie.eu/account); without it only the flows are updated. 'from' / 'to' of a
+        # manual run backfill the gas data too.
+        if: env.PRICES_ONLY != 'true'
+        continue-on-error: true
+        env:
+          AGSI_API_KEY: ${{ secrets.AGSI_API_KEY }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+        run: |
+          if [ -z "$AGSI_API_KEY" ]; then
+            echo "::warning::Secret AGSI_API_KEY is not set - gas storage not updated."
+            echo "### ⚠️ Gas storage skipped - add the AGSI_API_KEY secret" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          args=()
+          [ -n "$FROM" ] && args+=(--from "$FROM")
+          [ -n "$TO" ] && args+=(--to "$TO")
+          python pipeline/fetch_gas.py "${args[@]}"
+
       - name: Build
         run: python pipeline/build.py
 
@@ -134,7 +154,7 @@ jobs:
           gzip -9 -k -f build/energy.sqlite
           gh release view latest >/dev/null 2>&1 || \
             gh release create latest --title "Latest data (SQLite)" \
-              --notes "build/energy.sqlite rebuilt daily from data/raw. Data: energy-charts.info (Fraunhofer ISE), originally ENTSO-E, CC BY 4.0; day-ahead prices: Bundesnetzagentur | SMARD.de via energy-charts.info, CC BY 4.0; world tables: Ember, CC BY 4.0; reserves: U.S. EIA and USGS via Our World in Data, CC BY 4.0, uranium: OECD-NEA/IAEA Red Book via World Nuclear Association; solar: World Bank/Solargis, wind: NREL, both CC BY 4.0."
+              --notes "build/energy.sqlite rebuilt daily from data/raw. Data: energy-charts.info (Fraunhofer ISE), originally ENTSO-E, CC BY 4.0; day-ahead prices: Bundesnetzagentur | SMARD.de via energy-charts.info, CC BY 4.0; gas flows: ENTSOG TP https://transparency.entsog.eu/ (date of the release); gas storage: GIE AGSI; world tables: Ember, CC BY 4.0; reserves: U.S. EIA and USGS via Our World in Data, CC BY 4.0, uranium: OECD-NEA/IAEA Red Book via World Nuclear Association; solar: World Bank/Solargis, wind: NREL, both CC BY 4.0."
           gh release upload latest build/energy.sqlite.gz --clobber
 
       - uses: actions/configure-pages@v5
