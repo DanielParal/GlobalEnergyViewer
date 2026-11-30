@@ -211,6 +211,8 @@ Přepínač **Evropa | Svět** v hlavičce. Část Svět (Ember):
 - **Výroba:** mix zdrojů po měsících (~90 zemí a regionů) nebo po letech od roku 2000 (~210 zemí),
   v TWh nebo v %, se spotřebou. Souhrn: výroba, spotřeba, saldo, podíl OZE, bezemisní zdroje
   (OZE + jádro), emise g CO₂/kWh. Porovnání více zemí nebo regionů (Čína × USA × EU…).
+  Karta **Co země má**: zásoby paliv, potenciál slunce a větru a suroviny pro baterie zvolené země
+  (s podílem na světě a pořadím) a u světa, EU a kontinentů součty a země, která má nejvíc.
 - **Mapa:** svět obarvený podle zvoleného ukazatele (podíl OZE, vítr + slunce, bezemisní zdroje,
   uhlí, g CO₂/kWh, dovoz/vývoz v % spotřeby, spotřeba na obyvatele, výroba celkem), za nejnovější
   rok, konkrétní rok nebo posledních 12 měsíců. Klepnutím na zemi detail s mixem zdrojů.

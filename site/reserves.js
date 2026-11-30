@@ -67,9 +67,9 @@ function fmtAmt(x) {
 function fmtShare(s) {
   if (s == null || !(s > 0)) return '–';
   const p = s * 100;
-  if (p >= 1) return nf1.format(p) + ' %';
-  if (p >= 0.01) return nfs2.format(p) + ' %';
-  return '< 0,01 %';
+  if (p >= 1) return nf1.format(p) + '\u00a0%'; // no break between the number and %
+  if (p >= 0.01) return nfs2.format(p) + '\u00a0%';
+  return '<\u00a00,01\u00a0%';
 }
 const rzEnds = (m) => { const r = RAMPS[m.ramp]; return DARK ? [r[2], r[3]] : [r[0], r[1]]; };
 const rzSwatch = (m) => mix(...rzEnds(m), 0.75);
@@ -262,34 +262,106 @@ function rzTable(st, group, regions, params) {
     + 'Klepnutím na sloupec změníte řazení, na zemi otevřete detail se vším, co má.';
 }
 
-/* ---------------------------------------------------------------- sheet */
-function rzSheet(code) {
-  if (!RZ) return;
+/* ------------------------------ what a country has: detail sheet here, card in Svět → Výroba */
+const RZ_LACK = {
+  none: 'Nemá',
+  unlisted: 'Neuvedeno zvlášť (zdroj uvádí jen hlavní země)',
+  sea: 'Bez moře nebo bez údajů',
+  nodata: 'Bez údajů',
+};
+/** Everything `code` has, by group, with world share and rank; what it lacks is summed up in one line. */
+function rzCountryHtml(code) {
   const v = RZ.data[code] || {};
   const dem = RZ.demand?.[code];
+  const lack = {};
   const row = (m) => {
     const x = v[m.key];
-    const name = `${swatch(rzSwatch(m))}${esc(m.name)}`;
     if (!(x > 0)) {
       let why;
-      if (m.quality) why = 'bez údajů';
-      else if (x === 0) why = 'nemá';
-      else if (m.key === 'uranium' || isUsgs(m)) why = 'neuvedeno zvlášť';
-      else if (m.key === 'wind_off') why = 'bez moře nebo bez údajů';
-      else why = RZ.data[code] ? 'bez údajů' : 'nemá';
-      return `<tr><td>${name}</td><td class="muted">${esc(why)}</td><td></td><td></td></tr>`;
+      if (m.quality) why = 'nodata';
+      else if (x === 0) why = 'none';
+      else if (m.key === 'uranium' || isUsgs(m)) why = 'unlisted';
+      else if (m.key === 'wind_off') why = 'sea';
+      else why = RZ.data[code] ? 'nodata' : 'none';
+      (lack[why] ||= []).push(m.name.toLowerCase());
+      return '';
     }
     const y = RZ.years[code]?.[m.key];
-    const vsDemand = m.unit.startsWith('TWh') && dem ? `<small>${fmtAmt(x / dem)}× roční spotřeba</small>` : '';
-    return `<tr><td>${name}</td><td>${fmtAmt(x)} ${esc(m.unit)}${y ? ` <span class="muted">(${y})</span>` : ''}${vsDemand}</td>`
+    const vsDemand = m.unit.startsWith('TWh') && dem ? `<small>${fmtAmt(x / dem)}× roční spotřeba elektřiny</small>` : '';
+    return `<tr><td>${swatch(rzSwatch(m))}${esc(m.name)}</td><td>${fmtAmt(x)}&nbsp;${esc(m.unit)}${y ? ` <span class="muted">(${y})</span>` : ''}${vsDemand}</td>`
       + `<td>${m.quality ? '–' : fmtShare(x / m.world)}</td><td>${rzRanks(m.key)[code]}.</td></tr>`;
   };
-  const body = RZ.groups.map((g) => `<tr class="grp"><th colspan="4">${esc(g.name)}</th></tr>${g.items.map((k) => row(RZR[k])).join('')}`).join('');
+  const body = RZ.groups.map((g) => {
+    const rows = g.items.map((k) => row(RZR[k])).join('');
+    return rows ? `<tr class="grp"><th colspan="4">${esc(g.name)}</th></tr>${rows}` : '';
+  }).join('');
+  const lackHtml = Object.keys(RZ_LACK).filter((k) => lack[k])
+    .map((k) => `<div><b>${esc(RZ_LACK[k])}:</b> ${esc(lack[k].join(', '))}</div>`).join('');
+  return (body ? `<table class="rz-sheet"><thead><tr><th></th><th>Množství</th><th>Podíl na světě</th><th>Pořadí</th></tr></thead><tbody>${body}</tbody></table>` : '')
+    + (lackHtml ? `<div class="muted rz-lack">${lackHtml}</div>` : '')
+    + `<p class="muted rz-src">${dem ? `Spotřeba elektřiny ${fmtAmt(dem)} TWh (${RZ.demand_year}, Ember). ` : ''}Zdroje: ropa, plyn a uhlí EIA (${RZR.oil?.year}, ${RZR.coal?.year}),
+      uran Red Book (${RZR.uranium?.year}), slunce Global Solar Atlas, vítr NREL, suroviny pro baterie USGS (${RZR.lithium?.year}).</p>`;
+}
+
+function rzSheet(code) {
+  if (!RZ) return;
   const links = WE[code] ? `<a class="btn" href="${hashFor('svet/vyroba', { e: code })}">Výroba elektřiny →</a>` : '';
-  openSheet(`
-    <h3>${esc(wName(code))}</h3><div class="muted">Co má země k dispozici, ať už to využívá, nebo ne</div>
-    <table class="rz-sheet"><thead><tr><th></th><th>Množství</th><th>Podíl na světě</th><th>Pořadí</th></tr></thead><tbody>${body}</tbody></table>
-    <p class="muted">${dem ? `Spotřeba elektřiny ${fmtAmt(dem)} TWh (${RZ.demand_year}, Ember). ` : ''}Zdroje: ropa, plyn a uhlí EIA (${RZR.oil?.year}, ${RZR.coal?.year}),
-      uran Red Book (${RZR.uranium?.year}), slunce Global Solar Atlas, vítr NREL, suroviny pro baterie USGS (${RZR.lithium?.year}).</p>
-    ${links}`);
+  openSheet(`<h3>${esc(wName(code))}</h3><div class="muted">Co má země k dispozici, ať už to využívá, nebo ne</div>
+    ${rzCountryHtml(code)}${links}`);
+}
+
+/** Members of an aggregate we can sum (world, EU, continents), or null (G7, OECD…: unknown). */
+function rzMembers(code) {
+  if (code === 'world') return Object.keys(RZ.data);
+  if (code === 'eu') return RZ.eu27.filter((c) => RZ.data[c]);
+  if (W.regions.some((r) => r.key === code)) return Object.keys(RZ.data).filter((c) => WE[c]?.region === code);
+  return null;
+}
+/** The same for the world, the EU or a continent: sums, share of the world, the country with the most. */
+function rzAggHtml(code, members) {
+  const world = code === 'world';
+  const lack = [];
+  const nZemi = (n) => `${n} ${n === 1 ? 'země' : n < 5 ? 'země' : 'zemí'}`;
+  const row = (m) => {
+    const have = members.filter((c) => RZ.data[c][m.key] > 0).sort((a, b) => RZ.data[b][m.key] - RZ.data[a][m.key]);
+    if (!have.length) { lack.push(m.name.toLowerCase()); return ''; }
+    const top = RZ.data[have[0]][m.key];
+    const sum = world ? m.world : have.reduce((a, c) => a + RZ.data[c][m.key], 0);
+    const total = m.quality ? '–' : `${fmtAmt(sum)}&nbsp;${esc(m.unit)}`;
+    const best = `${esc(wName(have[0]))}<small>${fmtAmt(top)} ${esc(m.unit)}${m.quality ? '' : `, ${fmtShare(top / m.world)} světa`}</small>`;
+    return `<tr><td>${swatch(rzSwatch(m))}${esc(m.name)}</td><td>${total}<small>${nZemi(have.length)}</small></td>`
+      + (world ? '' : `<td>${m.quality ? '–' : fmtShare(sum / m.world)}</td>`) + `<td>${best}</td></tr>`;
+  };
+  const cols = world ? 3 : 4;
+  const body = RZ.groups.map((g) => {
+    const rows = g.items.map((k) => row(RZR[k])).join('');
+    return rows ? `<tr class="grp"><th colspan="${cols}">${esc(g.name)}</th></tr>${rows}` : '';
+  }).join('');
+  return `<table class="rz-sheet rz-agg"><thead><tr><th></th><th>Celkem</th>${world ? '' : '<th>Podíl na světě</th>'}<th>Nejvíc má</th></tr></thead><tbody>${body}</tbody></table>`
+    + (lack.length ? `<div class="muted rz-lack"><div><b>Žádná země zde nemá nebo neuvádí:</b> ${esc(lack.join(', '))}</div></div>` : '')
+    + '<p class="muted rz-src">Součty zemí, u kterých zdroj uvádí číslo (uran a suroviny pro baterie jen hlavní země'
+    + (world ? ', světový součet včetně ostatních' : '') + '). U slunce je nejlepší země, součet nedává smysl. '
+    + `Zdroje: EIA (${RZR.oil?.year}, ${RZR.coal?.year}), Red Book (${RZR.uranium?.year}), Global Solar Atlas, NREL, USGS (${RZR.lithium?.year}).</p>`;
+}
+
+/** Card "Co země má" in Svět → Výroba when one country or region is shown (called by renderWorldProd). */
+async function wResCard(st, seq) {
+  const card = $('#w-res-card');
+  const code = st.es.length === 1 && WE[st.es[0]] ? st.es[0] : null;
+  if (!code) { card.hidden = true; return; }
+  try { await reservesData(); } catch (e) { card.hidden = true; return; }
+  if (seq !== renderSeq) return;
+  const agg = WE[code].agg;
+  const members = agg ? rzMembers(code) : null;
+  if (agg ? !members || !members.length : !RZ.data[code]) { card.hidden = true; return; }
+  $('#w-res-title').textContent = code === 'world' ? 'Co má svět' : agg ? `Co má ${WE[code].name}` : 'Co země má';
+  $('#w-res-lead').textContent = agg
+    ? 'Paliva, slunce a vítr a suroviny pro baterie: součty, podíl na světě a země, která má nejvíc. Vyberte zemi pro její údaje.'
+    : 'Paliva, slunce a vítr a suroviny pro baterie, ať už je země využívá, nebo ne.';
+  $('#w-res-body').innerHTML = agg ? rzAggHtml(code, members) : rzCountryHtml(code);
+  const region = W.regions.find((r) => r.key === (agg ? code : WE[code].region));
+  const link = $('#w-res-link');
+  link.href = hashFor('svet/zasoby', { g: code === 'eu' ? 'eu' : region ? region.key : null });
+  link.textContent = agg ? 'Mapa a tabulka všech zemí →' : `Porovnat s ostatními zeměmi${region ? ` (${region.name})` : ''} →`;
+  card.hidden = false;
 }

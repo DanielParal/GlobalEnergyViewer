@@ -201,6 +201,7 @@ async function renderWorldProd(q) {
   $('#w-eu-link').hidden = !eu;
   if (eu) $('#w-eu-link').href = hashFor('vyroba', { c: eu });
   wComparison(st, tables, present);
+  if (typeof wResCard === 'function') wResCard(st, seq); // reserves.js: what the country has
 }
 
 let wMulti = false;
