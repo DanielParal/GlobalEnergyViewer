@@ -10,10 +10,12 @@ byte-identical output.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import math
 import os
+import re
 import sqlite3
 import sys
 from array import array
@@ -725,6 +727,26 @@ def build_sqlite(power: dict, borders: dict, tl: Timeline, power_meta: dict, pat
 
 
 # --------------------------------------------------------------------------
+# Cache busting
+# --------------------------------------------------------------------------
+def stamp_assets() -> bool:
+    """Load the site's own scripts and styles as name?v=<hash of the content>. The scripts call each
+    other's functions, so a browser must never combine a cached old app.js with a new prices.js
+    (GitHub Pages lets browsers cache files for 10 minutes, python's http.server even longer)."""
+    index = config.ROOT / "site" / "index.html"
+    html = index.read_text(encoding="utf-8")
+
+    def stamp(m: re.Match) -> str:
+        path = index.parent / m.group(2)
+        if not path.is_file():
+            return m.group(0)
+        return f'{m.group(1)}="{m.group(2)}?v={hashlib.sha1(path.read_bytes()).hexdigest()[:8]}"'
+
+    # only local files (no '/' or ':' in the name), so the CDN script stays as it is
+    return write_if_changed(index, re.sub(r'(src|href)="([\w.-]+\.(?:js|css))(?:\?v=[0-9a-f]*)?"', stamp, html))
+
+
+# --------------------------------------------------------------------------
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--no-sqlite", action="store_true", help="skip build/energy.sqlite")
@@ -772,6 +794,8 @@ def main(argv=None) -> int:
     build_countries(power_meta, flows_meta, flows, out, world_codes, prices)
     removed = out.prune()
     log.info("site/data: %d files, %d changed, %d removed", len(out.written), out.changed, removed)
+    if stamp_assets():
+        log.info("site/index.html: new ?v= stamps for changed scripts / styles")
 
     if not args.no_sqlite:
         build_sqlite(power, borders, tl, power_meta, config.SQLITE_PATH, world, reserves, prices, gas)

@@ -245,6 +245,8 @@ ceny `pipeline/build_prices.py`, plyn `pipeline/build_gas.py`, počasí `pipelin
 (všechny volá `build.py`). Když stavba cen (a dalších nových
 částí) spadne, zůstanou na webu jejich předchozí soubory a zbytek se postaví normálně
 (v Action jen varování).
+Nakonec doplní v `site/index.html` ke skriptům a stylům otisk obsahu (`app.js?v=…`), aby prohlížeč
+po změně nesmíchal starý `app.js` z cache s novým `prices.js` (skripty volají své funkce navzájem).
 
 ## Struktura
 
