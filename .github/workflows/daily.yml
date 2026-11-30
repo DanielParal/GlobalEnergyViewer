@@ -129,6 +129,12 @@ jobs:
           [ -n "$TO" ] && args+=(--to "$TO")
           python pipeline/fetch_gas.py "${args[@]}"
 
+      - name: Fetch weather (Open-Meteo)
+        # no key; 5 requests (92 points: last 7 days, today, tomorrow's forecast). Runs in the afternoon
+        # too, so tomorrow's wind and sun forecast sits next to tomorrow's prices.
+        continue-on-error: true
+        run: python pipeline/fetch_weather.py
+
       - name: Build
         run: python pipeline/build.py
 

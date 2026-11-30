@@ -80,14 +80,15 @@ function priceState(q) {
   const def = p === 'today' ? 'q' : p === '7d' ? 'hour' : 'day';
   let g = ['q', 'hour', 'day', 'month'].includes(q.get('g')) ? q.get('g') : def;
   if (!can[g]) g = can.hour && g === 'q' ? 'hour' : 'day';
-  return { zs, p, from, to, g, can, today, od: p === 'custom' ? od : null, do: p === 'custom' ? dd : null,
+  const w = ['wind', 'sun', 'temp'].includes(q.get('w')) ? q.get('w') : null; // weather strip
+  return { zs, p, from, to, g, can, today, w, od: p === 'custom' ? od : null, do: p === 'custom' ? dd : null,
     gParam: q.get('g') };
 }
 function priceParams(st, patch = {}) {
   const s = { ...st, ...patch };
   const custom = s.p === 'custom';
   return { z: s.zs.join(','), p: custom || s.p === 'today' ? null : s.p, od: custom ? s.od : null, do: custom ? s.do : null,
-    g: s.gParam || null };
+    g: s.gParam || null, w: s.w || null };
 }
 
 /* ------------------------------------------------------------------ data */
@@ -207,6 +208,14 @@ async function renderPrices(q) {
 
   const lo = drawPriceChart(st, S, colors);
   drawNegStrip(st, S, colors);
+  // weather of the zone (or its country) under the chart, on the same x axis (weather.js)
+  const z0 = st.zs[0];
+  const time = st.g === 'q' || st.g === 'hour';
+  drawWeatherStrip({
+    seq, prefix: 'c', area: st.zs.length === 1 ? [z0, PZ[z0].country] : null, kind: st.w, g: st.g, x: S.x,
+    xMin: time ? S.x[0] : null, xMax: time ? S.end : null, boundaryGap: st.g === 'month' || (!time && S.x.length <= 3),
+    main: chart('chart-price'), onKind: (w) => go('ceny', priceParams(st, { w }), true),
+  }).catch((e) => console.error(e));
   const hint = ['Cena na denním trhu (day-ahead): za kolik se elektřina na daný úsek obchodovala den předem.'];
   if (st.g === 'q' || st.g === 'hour') hint.push('Od 1. 10. 2025 se obchoduje po čtvrthodinách, dříve po hodinách.');
   if (st.g === 'day' && st.zs.length === 1) hint.push('Čára = průměr dne, plocha = rozpětí od nejnižší do nejvyšší ceny dne.');

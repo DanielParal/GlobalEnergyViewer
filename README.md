@@ -26,6 +26,11 @@ Data:
   dovolují. Upraveno: součty bodů po hranicích bez dvojího započtení (viz Poznámky k plynu), průměry.
 - **Zásobníky plynu:** [GIE AGSI](https://agsi.gie.eu), bezplatný API klíč. Podle pravidel AGSI
   („Data Usage“) se data smí libovolně používat a upravovat s povinným uvedením „GIE AGSI“ jako zdroje.
+- **Počasí (vrstva u výroby a cen):** [Open-Meteo](https://open-meteo.com) („Weather data by
+  Open-Meteo.com“), licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), bez klíče,
+  bezplatně pro nekomerční použití. Historie z archivu ERA5: obsahuje upravené informace Copernicus
+  Climate Change Service; Evropská komise ani ECMWF neodpovídají za jejich použití. Upraveno: průměr
+  1–3 míst v zemi, denní průměry a součty.
 - **Svět:** [Ember](https://ember-energy.org) (roční a měsíční data o elektřině), licence
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Upraveno: součty za období,
   podíly a průměry dopočítané.
@@ -86,6 +91,14 @@ make build
 
 Bez klíče se zásobníky přeskočí (jen varování) a v části Plyn je jen pohled Toky.
 
+Vrstva **počasí** (Open-Meteo) klíč nepotřebuje:
+
+```bash
+make fetch-weather                                  # posledních 7 dní, dnešek a zítřek (~5 s)
+python3 pipeline/fetch_weather.py --from 2025-12-01 # jednou: historie z archivu ERA5 (~10 min kvůli limitům)
+make build
+```
+
 Pohled Svět → Zásoby klíč nepotřebuje:
 
 ```bash
@@ -112,6 +125,7 @@ python3 -m http.server -d site 8000
 | `make fetch-all` | všechny země a cenové zóny z `pipeline/config.py`, posledních 5 dní + dnešek (ceny i zítřek; jako denní Action, ~19 min) |
 | `make fetch-prices` | jen ceny všech zón: včera, dnes a zítra (jako odpolední Action, ~8 min) |
 | `make fetch-gas` | plyn: toky (ENTSOG) a zásobníky (GIE AGSI, s klíčem), posledních 10 dní |
+| `make fetch-weather` | počasí (Open-Meteo): posledních 7 dní, dnešek a předpověď na zítřek |
 | `make backfill FROM=2024-01-01 [TO=2024-12-31]` | historie po 3měsíčních dotazech |
 | `make fetch-world` | svět z Emberu: roční (od 2000) a měsíční data všech zemí a regionů |
 | `make fetch-reserves` | zásoby ropy, plynu, uhlí (EIA) a surovin pro baterie (USGS) podle zemí přes Our World in Data, bez klíče |
@@ -198,12 +212,37 @@ python pipeline/fetch_gas.py [--only flows|storage] [--days 10] [--from 2025-01-
   objem, vtláčení a těžbu (GWh/d) a roční spotřebu země. Dny se stavem `N` (bez dat) se přeskočí.
 - Selhání jedné části (nebo jedné země) ostatní nezastaví; souhrn na konci, nenulový návratový kód.
 
+### fetch_weather.py
+
+```
+python pipeline/fetch_weather.py [--from 2025-12-01 [--to …]] [--areas cz,de] [--no-cache] [--verbose]
+```
+
+- **Body:** `pipeline/weather_points.json`, 40 oblastí (všechny země části Evropa s výrobou a cenové
+  zóny, které pokrývají jen část země: DK1, DK2, IT-North, NO2, SE4), 1–3 body na oblast, celkem 92.
+  Volba: největší centra spotřeby rozložená po zemi (sever / střed / jih), u zemí, kde se vítr nebo
+  slunce soustředí v jednom regionu, i bod tam (Německo: Hamburk, Kassel, Mnichov; Rumunsko: Kostnice
+  kvůli větru v Dobrudži). Hodnota oblasti = prostý průměr bodů. Je to orientační ukazatel počasí
+  v zemi, ne vážený průměr podle instalovaného výkonu.
+- **Veličiny (hodinově, UTC):** teplota ve 2 m (°C), rychlost větru ve 100 m (m/s, výška rotorů
+  větrných elektráren), globální sluneční záření na vodorovnou plochu (W/m²). Open-Meteo udává záření
+  jako průměr *předchozí* hodiny, proto se ukládá k začátku té hodiny (stejně jako výroba).
+- **Denní běh:** forecast API, posledních 7 dní + dnešek + zítřek (předpověď), 5 dotazů po 20 bodech.
+  Hodnoty se každý den přepíšou novějšími (u minulých dnů je to analýza modelu).
+- **Historie:** archive API (reanalýza ERA5, ~5 dní zpoždění), po 5 bodech s pauzou 30 s: rok dat pro
+  92 bodů je ~3 500 „volání“ podle počítání Open-Meteo (limit 5 000 za hodinu, 10 000 za den).
+  Proto historie počasí začíná 1. 12. 2025 (začátek dat o výrobě); starší ceny (2025) vrstvu počasí
+  nemají. Delší historii lze stáhnout po částech v různých dnech (`--from … --to …`).
+- Uloženo v `data/raw/weather/<yyyy-mm>.json`, všechny oblasti v jednom souboru (řada = `oblast.veličina`,
+  ~450 kB za měsíc).
+
 ### build.py
 
 Bez sítě, deterministický (stejná vstupní data = byte po bytu stejný výstup, ověřeno).
 Čte `data/raw/`, zapisuje `site/data/` a `build/energy.sqlite`, staré soubory v `site/data/` maže.
 Světové souhrny dělá `pipeline/build_world.py`, zásoby surovin `pipeline/build_reserves.py`,
-ceny `pipeline/build_prices.py`, plyn `pipeline/build_gas.py` (všechny volá `build.py`). Když stavba cen (a dalších nových
+ceny `pipeline/build_prices.py`, plyn `pipeline/build_gas.py`, počasí `pipeline/build_weather.py`
+(všechny volá `build.py`). Když stavba cen (a dalších nových
 částí) spadne, zůstanou na webu jejich předchozí soubory a zbytek se postaví normálně
 (v Action jen varování).
 
@@ -216,6 +255,8 @@ pipeline/fetch.py      energy-charts API -> data/raw/power, data/raw/flows, data
 pipeline/build_prices.py  ceny pro pohled Ceny
 pipeline/fetch_gas.py  ENTSOG (toky) a GIE AGSI (zásobníky) -> data/raw/gas_flows, data/raw/gas_storage
 pipeline/build_gas.py  část Plyn
+pipeline/fetch_weather.py  Open-Meteo -> data/raw/weather (body v pipeline/weather_points.json)
+pipeline/build_weather.py  vrstva počasí
 pipeline/fetch_world.py  Ember API -> data/raw/world
 pipeline/fetch_reserves.py  Our World in Data (EIA, USGS) -> data/raw/world/reserves.json
 pipeline/build.py      data/raw/ -> site/data/ + build/energy.sqlite
@@ -230,6 +271,7 @@ data/raw/gas_flows/<yyyy-mm>.json    fyzické toky plynu po plynárenských dnec
                                      operátor|bod|směr (klíče ENTSOG); points.json = seznam bodů,
                                      downloaded.txt = datum posledního stažení (pro citaci ENTSOG)
 data/raw/gas_storage/<cc>/<rok>.json zásobníky plynu po plynárenských dnech (% naplnění, TWh, GWh/d); eu = EU
+data/raw/weather/<yyyy-mm>.json      počasí po hodinách (UTC), řada = oblast.t|w|r (°C, m/s ve 100 m, W/m²)
 data/raw/world/yearly/<kód>.json     roční data Emberu (TWh podle zdroje, čistý dovoz, spotřeba,
                                      g CO₂/kWh, kWh/obyv.); kód = ISO 3166 alfa-3 nebo region (world, eu, asia…)
 data/raw/world/monthly/<kód>.json    totéž po měsících (bez kWh/obyv.)
@@ -238,7 +280,8 @@ data/raw/world/reserves.json         zásoby ropy a plynu (m³), uhlí (t, EIA) 
 data/raw/world/uranium.json          zdroje uranu podle zemí (t U, Red Book), ručně vedená tabulka
 data/raw/world/potential.json        potenciál slunce (kWh/kWp za den) a větru na pevnině a na moři (PWh/rok)
 site/                  statický web (index.html, app.js, world.js, reserves.js, prices.js, gas.js,
-                       flowmap.js = mapa toků pro elektřinu i plyn, style.css, europe.geojson, world.geojson, manifest)
+                       flowmap.js = mapa toků pro elektřinu i plyn, weather.js = vrstva počasí,
+                       style.css, europe.geojson, world.geojson, manifest)
 site/data/             generované souhrny pro web (commitují se)
 tools/                 jednorázové skripty: mapy (Natural Earth), názvy a regiony zemí, ikony,
                        potenciál slunce a větru (make_potential.py)
@@ -265,6 +308,9 @@ docs/samples/          vzorové odpovědi API
 | `gas/flows_daily/<rok>.json` | denní GWh/d pro každou hranici v obou směrech a LNG do sítě po státech (~150 kB za rok) |
 | `gas/storage/<cc>.json` | zásobníky jedné země (nebo `eu`) po letech a dnech roku: % naplnění a TWh (načítá se až po výběru země) |
 | `gas/storage_latest.json` | nejnovější den za každou zemi: %, TWh, pracovní objem, vtláčení/těžba, roční spotřeba, % před týdnem, loni a průměr 5 let |
+| `weather/meta.json` | počasí: oblasti, jejich body a dostupné období |
+| `weather/daily/<oblast>.json` | denní průměrná teplota, průměrná rychlost větru ve 100 m a sluneční záření (kWh/m² za den), dny v místním čase oblasti (~10 kB za rok) |
+| `weather/hourly/<oblast>/<yyyy-mm>.json` | hodinové hodnoty; generuje se, **necommituje** |
 | `world/meta.json` | svět: země a regiony (české názvy, region, dostupné roky a měsíce), zdroje a barvy |
 | `world/yearly.json` | svět: všechny země a regiony × roky 2000–… (TWh podle zdroje, čistý dovoz, spotřeba, g CO₂/kWh, kWh/obyv.) + posledních 12 měsíců u zemí s měsíčními daty |
 | `world/monthly/<kód>.json` | svět: měsíční data jedné země nebo regionu (načítá se až v pohledu Výroba) |
@@ -280,6 +326,11 @@ docs/samples/          vzorové odpovědi API
   po 15 minutách (zítřek od odpoledne), dál 7 a 30 dní, letos, loni nebo vlastní období po 15 minutách,
   hodinách, dnech nebo měsících. Záporné ceny červeně, u denního kroku rozpětí min–max a pod grafem
   počet hodin se zápornou cenou. Porovnání až šesti zón v jednom grafu a srovnání průměrů všech zón.
+- **Počasí** u Výroby a Cen (jedna země nebo zóna): přepínač **Ne | Vítr | Slunce | Teplota** přidá pod
+  graf úzký graf se stejnou časovou osou: rychlost větru ve 100 m, sluneční záření, nebo teplotu
+  (spotřeba). Je to samostatný graf, ne druhá osa: dvě různé jednotky v jednom grafu se špatně čtou.
+  Předpověď (od teď do konce zítřka) je čárkovaně, takže u zítřejších cen je vidět, jestli bude foukat
+  a svítit. Parametr adresy `w=wind|sun|temp`.
 
 Přepínač **Evropa | Svět | Plyn** v hlavičce. Část Plyn:
 
@@ -476,7 +527,7 @@ SELECT year, value / 0.158987 / 1e9 FROM world_reserves WHERE entity = 'NOR' AND
    kolem 12:45 SEČ; build a nasazení proběhnou celé). Jde spustit i ručně (Actions → daily → Run
    workflow), s volitelnými vstupy `countries`, `endpoints`, `days`, `from`, `to`. Prvotní historii lze dotáhnout ručním spuštěním s `from`
    (job má limit ~6 h, celá historie se do něj vejde), nebo lokálně přes `make backfill` a commit.
-5. Action stahuje i toky plynu z ENTSOG (bez klíče), zásobníky plynu (s klíčem) a zásoby paliv
+5. Action stahuje i počasí z Open-Meteo (ráno i odpoledne), toky plynu z ENTSOG (bez klíče), zásobníky plynu (s klíčem) a zásoby paliv
    a surovin pro baterie (bez klíče; data se mění zhruba jednou ročně). Potenciál slunce a větru a tabulka uranu se nestahují (viz výše).
    Action commitne změny v `data/raw/` a `site/data/`, nahraje `energy.sqlite.gz` do Release `latest`
    a nasadí `site/` na Pages. Selhání stahování jedné země nasazení nezastaví (jen varování).

@@ -304,6 +304,25 @@ GAS_ATTRIBUTION = "Plyn: toky ENTSOG TP (transparency.entsog.eu), zásobníky GI
 
 
 # ==========================================================================
+# Weather layer (fetch_weather.py, build_weather.py)
+# ==========================================================================
+# Open-Meteo, no key, CC BY 4.0 ("Weather data by Open-Meteo.com"); the archive API serves ERA5
+# (Copernicus: "Contains modified Copernicus Climate Change Service information").
+# Free tier: < 600 calls / minute, 5 000 / hour, 10 000 / day; one location with more than two
+# weeks of data counts as several calls (a year of hourly data ~ 40 calls).
+OPEN_METEO_FORECAST = "https://api.open-meteo.com/v1/forecast"
+OPEN_METEO_ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
+WEATHER_POINTS_PATH = ROOT / "pipeline" / "weather_points.json"
+WEATHER_RAW_DIR = RAW_DIR / "weather"
+WEATHER_PAST_DAYS = 7            # the daily run re-downloads the last week (+ today and tomorrow)
+WEATHER_ARCHIVE_LAG_DAYS = 6     # ERA5 is ~5 days behind
+WEATHER_FORECAST_CHUNK = 20      # locations per request
+WEATHER_ARCHIVE_CHUNK = 5        # 5 locations x a year ~ 200 calls per request
+WEATHER_ARCHIVE_PAUSE_S = 30
+WEATHER_ATTRIBUTION = "Počasí: Open-Meteo.com (CC BY 4.0), historie ERA5 (Copernicus)"
+
+
+# ==========================================================================
 # World: yearly and monthly data from Ember (fetch_world.py, build_world.py)
 # ==========================================================================
 # Free API key: https://ember-energy.org/data/api/ - read from the environment

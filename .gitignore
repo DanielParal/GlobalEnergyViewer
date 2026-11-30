@@ -15,3 +15,4 @@ build/
 # not committed.
 site/data/power_hourly/
 site/data/prices/hourly/
+site/data/weather/hourly/

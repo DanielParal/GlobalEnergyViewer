@@ -263,6 +263,8 @@ select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid 
 /* narrow chart under a main chart, same x axis (negative prices, weather) */
 .chart.strip { height: 96px; }
 .strip-title { color: var(--muted); font-size: 12.5px; margin: 6px 2px 0; }
+.wx-row { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; }
+.wx-row .seg.mini button { padding: 4px 9px; }
 .sheet .btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
 
 /* ---------- footer ---------- */

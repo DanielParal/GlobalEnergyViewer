@@ -18,6 +18,7 @@
   <script src="reserves.js" defer></script>
   <script src="prices.js" defer></script>
   <script src="flowmap.js" defer></script>
+  <script src="weather.js" defer></script>
   <script src="gas.js" defer></script>
 </head>
 <body data-area="eu">
@@ -84,6 +85,16 @@
         </div>
         <div class="legend" id="p-legend" aria-label="Zdroje (klepnutím vypnete / zapnete)"></div>
         <div id="chart-main" class="chart"></div>
+        <div class="wx-row" id="p-wx" hidden>
+          <span class="muted">Počasí</span>
+          <div class="seg mini" id="p-wx-seg" role="group" aria-label="Počasí pod grafem">
+            <button data-v="">Ne</button><button data-v="wind">Vítr</button><button data-v="sun">Slunce</button><button data-v="temp">Teplota</button>
+          </div>
+        </div>
+        <div id="p-wx-wrap" hidden>
+          <div class="strip-title" id="p-wx-title"></div>
+          <div id="chart-p-wx" class="chart strip"></div>
+        </div>
         <p class="hint">Barvy = výroba podle zdroje (pod nulou nabíjení přečerpávacích elektráren a baterií), černá čára = zatížení (spotřeba). Výroba nad čarou se vyváží, pod ní se dováží. Klepnutím na zdroj v legendě ho skryjete.</p>
       </div>
 
@@ -209,6 +220,16 @@
         <div id="c-neg-wrap" hidden>
           <div class="strip-title">Hodin se zápornou cenou</div>
           <div id="chart-price-neg" class="chart strip"></div>
+        </div>
+        <div class="wx-row" id="c-wx" hidden>
+          <span class="muted">Počasí</span>
+          <div class="seg mini" id="c-wx-seg" role="group" aria-label="Počasí pod grafem">
+            <button data-v="">Ne</button><button data-v="wind">Vítr</button><button data-v="sun">Slunce</button><button data-v="temp">Teplota</button>
+          </div>
+        </div>
+        <div id="c-wx-wrap" hidden>
+          <div class="strip-title" id="c-wx-title"></div>
+          <div id="chart-c-wx" class="chart strip"></div>
         </div>
         <p class="hint" id="c-hint"></p>
       </div>
@@ -450,6 +471,10 @@
     <span class="only-eu">Ceny elektřiny (day-ahead): <a href="https://www.smard.de" rel="noopener">Bundesnetzagentur | SMARD.de</a> přes
       energy-charts.info · licence <a href="https://creativecommons.org/licenses/by/4.0/deed.cs" rel="noopener">CC BY 4.0</a>;
       upraveno (průměry, minima a maxima za hodiny, dny a měsíce)</span>
+    <span class="only-eu"><a href="https://open-meteo.com/" rel="noopener">Weather data by Open-Meteo.com</a> ·
+      licence <a href="https://creativecommons.org/licenses/by/4.0/deed.cs" rel="noopener">CC BY 4.0</a>; upraveno (průměr 1–3 míst
+      v zemi, denní průměry a součty). Historie: ERA5, obsahuje upravené informace Copernicus Climate Change Service;
+      Evropská komise ani ECMWF neodpovídají za jejich použití.</span>
     <span class="only-world">Data: <a href="https://ember-energy.org" rel="noopener">Ember</a> – roční a měsíční data o elektřině ·
       licence <a href="https://creativecommons.org/licenses/by/4.0/deed.cs" rel="noopener">CC BY 4.0</a>;
       upraveno (součty za období a regiony, podíly a průměry dopočítány). Mapa: Natural Earth.</span>

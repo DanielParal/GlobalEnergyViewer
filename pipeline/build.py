@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_gas  # noqa: E402
 import build_prices  # noqa: E402
 import build_reserves  # noqa: E402
+import build_weather  # noqa: E402
 import build_world  # noqa: E402
 import config  # noqa: E402
 from common import HOUR, UTC, clean_number, fmt_hour, read_raw, series_sort_key, write_if_changed  # noqa: E402
@@ -762,6 +763,7 @@ def main(argv=None) -> int:
     flows_meta = build_flows(borders, tl, out)
     prices = guarded(out, "prices", "prices", build_prices.build, out)
     gas = guarded(out, "gas", None, build_gas.build, out)
+    guarded(out, "weather", None, build_weather.build, out)
     world = build_world.build(out, set(power_meta))
     reserves = build_reserves.build(out, world)
     # Europe code (iso2, 'uk' for GB) -> world entity, for links between the two parts of the site

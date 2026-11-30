@@ -3,7 +3,7 @@ VENV := .venv
 PY   := $(if $(wildcard $(VENV)/bin/python),$(VENV)/bin/python,python3)
 PORT ?= 8000
 
-.PHONY: setup fetch fetch-all fetch-prices fetch-gas fetch-world fetch-reserves potential backfill build build-fast serve db clean help
+.PHONY: setup fetch fetch-all fetch-prices fetch-gas fetch-weather fetch-world fetch-reserves potential backfill build build-fast serve db clean help
 
 help:
 	@echo "make setup       create .venv and install requirements"
@@ -13,6 +13,7 @@ help:
 	@echo "make backfill FROM=2024-01-01 [TO=2024-12-31]   history, 3-month requests"
 	@echo "make fetch-world world data from Ember (needs EMBER_API_KEY in env or .env)"
 	@echo "make fetch-gas   gas flows (ENTSOG) and storage (GIE AGSI, needs AGSI_API_KEY in env or .env)"
+	@echo "make fetch-weather  weather layer (Open-Meteo): last 7 days, today, tomorrow"
 	@echo "make fetch-reserves  reserves of fuels and battery minerals (EIA, USGS via Our World in Data, no key)"
 	@echo "make potential  one-off: potential of solar and wind (World Bank, NREL)"
 	@echo "make build       raw -> site/data + build/energy.sqlite"
@@ -38,6 +39,9 @@ fetch-world:
 
 fetch-gas:
 	$(PY) pipeline/fetch_gas.py
+
+fetch-weather:
+	$(PY) pipeline/fetch_weather.py
 
 fetch-reserves:
 	$(PY) pipeline/fetch_reserves.py

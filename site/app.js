@@ -179,14 +179,15 @@ function prodState(q) {
   else { from = normFrom(od); to = normTo(dd); if (from > to) [from, to] = [to, from]; }
   const z = q.get('z') ? new Set(q.get('z').split(',')) : null;
   const s = q.get('s') || 'ren';
-  return { cs, g, p, from, to, z, s, latest, od: p === 'custom' ? od : null, do: p === 'custom' ? dd : null };
+  const w = ['wind', 'sun', 'temp'].includes(q.get('w')) ? q.get('w') : null; // weather strip
+  return { cs, g, p, from, to, z, s, w, latest, od: p === 'custom' ? od : null, do: p === 'custom' ? dd : null };
 }
 function prodParams(st, patch = {}) {
   const s = { ...st, ...patch };
   const custom = s.p === 'custom';
   return {
     c: s.cs.join(','), p: custom ? null : s.p, od: custom ? s.od : null, do: custom ? s.do : null,
-    g: s.g, z: s.z ? [...s.z].join(',') : null, s: s.s !== 'ren' ? s.s : null,
+    g: s.g, z: s.z ? [...s.z].join(',') : null, s: s.s !== 'ren' ? s.s : null, w: s.w || null,
   };
 }
 
@@ -319,6 +320,12 @@ async function renderProduction(q) {
   const on = (k) => !st.z || st.z.has(k);
   drawLegend(st, present);
   drawMainChart(g, unit, x, table, present.filter(on));
+  // weather of the country under the chart, on the same x axis (weather.js)
+  drawWeatherStrip({
+    seq, prefix: 'p', area: st.cs.length === 1 ? st.cs[0] : null, kind: st.w, g, x,
+    xMin: x[0], xMax: x[x.length - 1], boundaryGap: g === 'month' || g === 'year' || (g !== 'hour' && x.length <= 2),
+    main: chart('chart-main'), onKind: (w) => go('vyroba', prodParams(st, { w }), true),
+  }).catch((e) => console.error(e));
   const tot = totals(table, unit);
   drawKpis(tot, st);
   const wl = $('#p-world-link');
@@ -498,7 +505,7 @@ function drawMainChart(g, unit, x, table, keys) {
       },
     },
     xAxis: time
-      ? { type: 'time', ...axisCommon(), axisLabel: timeAxisLabel(), splitLine: { show: false } }
+      ? { type: 'time', min: x[0], max: x[x.length - 1], ...axisCommon(), axisLabel: timeAxisLabel(), splitLine: { show: false } }
       : { type: 'category', data: x, ...axisCommon(), axisLabel: { ...axisCommon().axisLabel, formatter: label }, boundaryGap: isBar, splitLine: { show: false } },
     yAxis: { type: 'value', ...axisCommon(), axisLabel: { ...axisCommon().axisLabel, formatter: (v) => nf0.format(v) } },
     series,
