@@ -2,11 +2,18 @@ name: daily
 
 on:
   schedule:
-    - cron: "17 4 * * *" # 04:17 UTC
+    - cron: "17 4 * * *" # 04:17 UTC: everything
+    # 13:07 UTC: only tomorrow's day-ahead prices. The auction results come out ~12:45 CET and
+    # Energy-Charts has them a few minutes later; 13:07 UTC is 14:07 CET / 15:07 CEST.
+    - cron: "7 13 * * *"
   workflow_dispatch:
     inputs:
       countries:
         description: "Comma separated country codes (empty = all from config)"
+        required: false
+        default: ""
+      endpoints:
+        description: "Energy-Charts endpoints: power,flows,price (empty = all)"
         required: false
         default: ""
       days:
@@ -35,6 +42,9 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    env:
+      # the afternoon run only refreshes the prices (and rebuilds and deploys)
+      PRICES_ONLY: ${{ github.event.schedule == '7 13 * * *' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -52,12 +62,19 @@ jobs:
         continue-on-error: true
         env:
           COUNTRIES: ${{ inputs.countries }}
+          ENDPOINTS: ${{ inputs.endpoints }}
           DAYS: ${{ inputs.days }}
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
         run: |
+          if [ "$PRICES_ONLY" = "true" ]; then
+            # yesterday .. tomorrow: 15 requests, ~8 min (rate limit 2/min)
+            python pipeline/fetch.py --endpoints price --days 1
+            exit $?
+          fi
           args=()
           [ -n "$COUNTRIES" ] && args+=(--countries "$COUNTRIES")
+          [ -n "$ENDPOINTS" ] && args+=(--endpoints "$ENDPOINTS")
           if [ -n "$FROM" ]; then
             args+=(--from "$FROM" --chunk-months 3)
             [ -n "$TO" ] && args+=(--to "$TO")
@@ -73,6 +90,7 @@ jobs:
       - name: Fetch world (Ember)
         # 6 bulk requests, ~30 MB, ~20 s. Needs the repository secret EMBER_API_KEY
         # (free key: https://ember-energy.org/data/api/); skipped without it.
+        if: env.PRICES_ONLY != 'true'
         continue-on-error: true
         env:
           EMBER_API_KEY: ${{ secrets.EMBER_API_KEY }}
@@ -87,6 +105,7 @@ jobs:
       - name: Fetch reserves (EIA, USGS via Our World in Data)
         # 8 small CSVs, no key; the data change about once a year. Uranium (Red Book) and the
         # potential of solar and wind (finished studies) are not downloaded, see README
+        if: env.PRICES_ONLY != 'true'
         continue-on-error: true
         run: python pipeline/fetch_reserves.py
 
@@ -103,7 +122,7 @@ jobs:
             echo "### ✅ Already up to date - nothing to commit" >> "$GITHUB_STEP_SUMMARY"
           else
             n=$(git diff --cached --name-only | wc -l)
-            git commit -m "data: update $(date -u +%F)"
+            git commit -m "data: update $(date -u +%F)$([ "$PRICES_ONLY" = "true" ] && echo ' (prices)')"
             git push
             echo "### 🔄 Data updated - $n file(s) committed" >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -115,7 +134,7 @@ jobs:
           gzip -9 -k -f build/energy.sqlite
           gh release view latest >/dev/null 2>&1 || \
             gh release create latest --title "Latest data (SQLite)" \
-              --notes "build/energy.sqlite rebuilt daily from data/raw. Data: energy-charts.info (Fraunhofer ISE), originally ENTSO-E, CC BY 4.0; world tables: Ember, CC BY 4.0; reserves: U.S. EIA and USGS via Our World in Data, CC BY 4.0, uranium: OECD-NEA/IAEA Red Book via World Nuclear Association; solar: World Bank/Solargis, wind: NREL, both CC BY 4.0."
+              --notes "build/energy.sqlite rebuilt daily from data/raw. Data: energy-charts.info (Fraunhofer ISE), originally ENTSO-E, CC BY 4.0; day-ahead prices: Bundesnetzagentur | SMARD.de via energy-charts.info, CC BY 4.0; world tables: Ember, CC BY 4.0; reserves: U.S. EIA and USGS via Our World in Data, CC BY 4.0, uranium: OECD-NEA/IAEA Red Book via World Nuclear Association; solar: World Bank/Solargis, wind: NREL, both CC BY 4.0."
           gh release upload latest build/energy.sqlite.gz --clobber
 
       - uses: actions/configure-pages@v5

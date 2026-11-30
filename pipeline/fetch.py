@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Download production and cross-border flow data from the Energy-Charts API
-and merge it (hourly, UTC) into data/raw/<kind>/<cc>/<yyyy-mm>.json.
+"""Download production, cross-border flow and day-ahead price data from the
+Energy-Charts API and merge it into data/raw/: production and flows hourly (UTC)
+into data/raw/<kind>/<cc>/<yyyy-mm>.json, prices in their native resolution
+(15 or 60 min) into data/raw/price/<yyyy-mm>.json (all bidding zones in one file).
 
 Examples
-    python pipeline/fetch.py                         # all countries, last 5 days
+    python pipeline/fetch.py                         # all countries and price zones, last 5 days
     python pipeline/fetch.py --countries cz --days 3
+    python pipeline/fetch.py --endpoints price --days 1   # prices of today and tomorrow
     python pipeline/fetch.py --from 2024-01-01 --to 2024-12-31 --chunk-months 3
     python pipeline/fetch.py --dry-run
 """
@@ -12,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import itertools
 import json
 import logging
 import os
@@ -101,18 +105,19 @@ class Client:
     def _cache_file(self, endpoint: str, params: dict) -> Path:
         key = "&".join(f"{k}={params[k]}" for k in sorted(params))
         digest = hashlib.sha1(key.encode()).hexdigest()[:10]
-        name = f"{params['country']}_{params['start'][:13]}_{params['end'][:10]}_{digest}.json".replace(":", "")
+        target = params.get("country") or params.get("bzn")
+        name = f"{target}_{params['start'][:13]}_{params['end'][:10]}_{digest}.json".replace(":", "")
         return config.CACHE_DIR / endpoint.strip("/").replace("/", "_") / name
 
     @staticmethod
-    def _cache_valid(path: Path, window: Window) -> bool:
+    def _cache_valid(path: Path, window: Window, kind: str) -> bool:
         if not path.exists():
             return False
         recent = window.end >= datetime.now(UTC) - timedelta(days=config.RECENT_DAYS)
         if not recent:
             return True
         age_h = (time.time() - path.stat().st_mtime) / 3600
-        return age_h < config.RECENT_CACHE_TTL_H
+        return age_h < config.RECENT_CACHE_TTL_H_BY_ENDPOINT.get(kind, config.RECENT_CACHE_TTL_H)
 
     # -- pacing --------------------------------------------------------
     def _pace(self, endpoint: str):
@@ -124,9 +129,9 @@ class Client:
             log.debug("rate limit: waiting %.0f s before next %s", wait, endpoint)
             time.sleep(wait)
 
-    def get(self, endpoint: str, params: dict, window: Window) -> dict:
+    def get(self, endpoint: str, params: dict, window: Window, kind: str = "") -> dict:
         cache_file = self._cache_file(endpoint, params)
-        if self.use_cache and self._cache_valid(cache_file, window):
+        if self.use_cache and self._cache_valid(cache_file, window, kind):
             self.cache_hits += 1
             log.debug("cache hit %s", cache_file.name)
             return json.loads(cache_file.read_text(encoding="utf-8"))
@@ -265,6 +270,29 @@ def to_hourly(doc: dict, kind: str, window: Window) -> dict[str, dict[str, float
     return out
 
 
+def price_rows(doc: dict, zone: str, window: Window) -> dict[str, dict[str, float | None]]:
+    """Day-ahead prices in their native resolution: {interval start 't': {zone: EUR/MWh}}.
+    One response can mix 60- and 15-minute intervals (the market switched on 2025-10-01),
+    so the interval is not taken from `interval_minutes` but from the timestamps later."""
+    lic = doc.get("license") or doc.get("license_info") or ""
+    if not lic.startswith(config.PRICE_LICENSE_PREFIX):
+        # Energy-Charts licenses only some zones openly; never store the others
+        raise FetchError(f"licence of {zone} is not {config.PRICE_LICENSE_PREFIX!r} but {lic[:70]!r}... - not stored")
+    unit = (doc.get("unit") or "").replace(" ", "")
+    if unit != "EUR/MWh":
+        raise FetchError(f"unexpected unit '{doc.get('unit')}' for price")
+    ids = [s["id"] for s in doc.get("series", [])]
+    if ids != ["day_ahead_price"]:
+        raise FetchError(f"unexpected price series {ids}")
+    out: dict[str, dict[str, float | None]] = {}
+    for rec in doc.get("data", []):
+        ts = datetime.fromisoformat(rec["timestamp"]).astimezone(UTC)
+        if not (window.start <= ts < window.end):
+            continue
+        out[fmt_hour(ts)] = {zone: (rec.get("values") or {}).get("day_ahead_price")}
+    return out
+
+
 # --------------------------------------------------------------------------
 # Merge into monthly files
 # --------------------------------------------------------------------------
@@ -291,20 +319,23 @@ def store(kind: str, country: str, rows: dict) -> tuple[int, list[str]]:
 # --------------------------------------------------------------------------
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--countries", help="comma separated API codes (default: all from config)")
+    p.add_argument("--countries", help="comma separated API codes (default: all from config); price zones "
+                                       "are picked by their country (de -> de-lu, dk -> dk1 + dk2) or zone code")
     p.add_argument("--days", type=int, default=config.DEFAULT_DAYS,
                    help=f"re-download the last N days plus today (default {config.DEFAULT_DAYS})")
     p.add_argument("--from", dest="date_from", type=date.fromisoformat, help="start date YYYY-MM-DD")
     p.add_argument("--to", dest="date_to", type=date.fromisoformat, help="end date YYYY-MM-DD (inclusive, default today)")
     p.add_argument("--chunk-months", type=int, default=config.DEFAULT_CHUNK_MONTHS,
                    help="months per request for long ranges (default 1; the API handles 3 fine)")
-    p.add_argument("--endpoints", default="power,flows", help="comma separated: power,flows")
+    p.add_argument("--endpoints", default="power,flows,price", help="comma separated: power,flows,price")
     p.add_argument("--dry-run", action="store_true", help="print the planned requests and exit")
     p.add_argument("--no-cache", action="store_true", help="ignore .cache/ and always hit the API")
     p.add_argument("--verbose", "-v", action="store_true")
     args = p.parse_args(argv)
 
-    args.countries = [c.strip().lower() for c in args.countries.split(",")] if args.countries else list(config.COUNTRIES)
+    picked = [c.strip().lower() for c in args.countries.split(",")] if args.countries else None
+    args.zones = [z for z, _, _, _, cc in config.PRICE_ZONES if picked is None or z in picked or cc in picked]
+    args.countries = [c for c in picked if c not in config.PRICE_BZN or c in config.COUNTRIES] if picked else list(config.COUNTRIES)
     args.endpoints = [e.strip() for e in args.endpoints.split(",") if e.strip()]
     for e in args.endpoints:
         if e not in config.ENDPOINTS:
@@ -323,33 +354,39 @@ def main(argv=None) -> int:
     logging.getLogger("urllib3").setLevel(logging.WARNING)
 
     today = datetime.now(UTC).date()
-    if args.date_from:
-        windows = plan_windows(args.date_from, args.date_to or today, args.chunk_months)
-    else:
-        windows = plan_windows(today - timedelta(days=args.days), today, args.chunk_months)
+    start = args.date_from or today - timedelta(days=args.days)
+    end = args.date_to or today
+    per_endpoint = []
+    for e in args.endpoints:
+        # tomorrow's day-ahead prices are published around 13:00 CET
+        e_end = end + timedelta(days=1) if e == "price" and end >= today else end
+        targets = args.zones if e == "price" else args.countries
+        per_endpoint.append([(w, c, e) for w in plan_windows(start, e_end, args.chunk_months)
+                             for c in targets if c not in config.SKIP.get(e, ())])
+    # Interleave endpoints so each one's rate-limit pause overlaps the others'.
+    jobs = [j for group in itertools.zip_longest(*per_endpoint) for j in group if j]
+    est_min = max((len(x) for x in per_endpoint), default=0) * config.REQUEST_INTERVAL_S / 60
+    log.info("%d requests (%s), ~%.0f min without cache", len(jobs),
+             ", ".join(f"{e}: {len(x)}" for e, x in zip(args.endpoints, per_endpoint)), est_min)
 
-    # Interleave endpoints so each one's rate-limit pause overlaps the other's.
-    jobs = [(w, c, e) for w in windows for c in args.countries for e in args.endpoints
-            if c not in config.SKIP.get(e, ())]
-    est_min = len(jobs) / max(1, len(args.endpoints)) * config.REQUEST_INTERVAL_S / 60
-    log.info("%d requests (%d windows x %d countries x %d endpoints), ~%.0f min without cache",
-             len(jobs), len(windows), len(args.countries), len(args.endpoints), est_min)
+    def params_for(w: Window, c: str, e: str) -> dict:
+        if e == "price":
+            return {"bzn": config.PRICE_BZN[c], **w.params()}
+        return {"country": c, **w.params()}
 
     if args.dry_run:
         for w, c, e in jobs:
-            params = {"country": c, **w.params()}
             print(f"GET {config.API_BASE}{config.ENDPOINTS[e]['path']}?"
-                  + "&".join(f"{k}={v}" for k, v in params.items()))
+                  + "&".join(f"{k}={v}" for k, v in params_for(w, c, e).items()))
         return 0
 
     client = Client(use_cache=not args.no_cache)
     results: dict[tuple[str, str], dict] = defaultdict(lambda: {"ok": 0, "failed": [], "hours": 0, "files": set()})
     for i, (w, c, e) in enumerate(jobs, 1):
         res = results[(c, e)]
-        params = {"country": c, **w.params()}
         try:
-            doc = client.get(config.ENDPOINTS[e]["path"], params, w)
-            rows = to_hourly(doc, e, w)
+            doc = client.get(config.ENDPOINTS[e]["path"], params_for(w, c, e), w, e)
+            rows = price_rows(doc, c, w) if e == "price" else to_hourly(doc, e, w)
             filled, changed = store(e, c, rows)
         except (FetchError, ValueError, KeyError) as ex:
             log.error("[%d/%d] %s %s %s: FAILED %s", i, len(jobs), e, c, w, ex)

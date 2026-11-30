@@ -259,6 +259,9 @@ select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid 
 .trends .card { margin: 0; }
 @media (min-width: 760px) { .trends { grid-template-columns: 1fr 1fr; } }
 .chart.small { height: 230px; }
+/* narrow chart under a main chart, same x axis (negative prices, weather) */
+.chart.strip { height: 96px; }
+.strip-title { color: var(--muted); font-size: 12.5px; margin: 6px 2px 0; }
 .sheet .btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
 
 /* ---------- footer ---------- */

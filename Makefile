@@ -3,12 +3,13 @@ VENV := .venv
 PY   := $(if $(wildcard $(VENV)/bin/python),$(VENV)/bin/python,python3)
 PORT ?= 8000
 
-.PHONY: setup fetch fetch-all fetch-world fetch-reserves potential backfill build build-fast serve db clean help
+.PHONY: setup fetch fetch-all fetch-prices fetch-world fetch-reserves potential backfill build build-fast serve db clean help
 
 help:
 	@echo "make setup       create .venv and install requirements"
 	@echo "make fetch       quick debug fetch: CZ, last 3 days (~1 min)"
-	@echo "make fetch-all   all countries, last 5 days (like the daily Action)"
+	@echo "make fetch-all   all countries and price zones, last 5 days (like the daily Action)"
+	@echo "make fetch-prices  day-ahead prices only: yesterday, today, tomorrow (like the afternoon Action)"
 	@echo "make backfill FROM=2024-01-01 [TO=2024-12-31]   history, 3-month requests"
 	@echo "make fetch-world world data from Ember (needs EMBER_API_KEY in env or .env)"
 	@echo "make fetch-reserves  reserves of fuels and battery minerals (EIA, USGS via Our World in Data, no key)"
@@ -27,6 +28,9 @@ fetch:
 
 fetch-all:
 	$(PY) pipeline/fetch.py
+
+fetch-prices:
+	$(PY) pipeline/fetch.py --endpoints price --days 1
 
 fetch-world:
 	$(PY) pipeline/fetch_world.py

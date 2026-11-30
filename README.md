@@ -1,7 +1,8 @@
 # Energy Flows
 
 Osobní webová aplikace (primárně pro mobil), která ukazuje, kolik elektřiny se v evropských
-zemích vyrábí, z jakých zdrojů a kam teče přes hranice (část **Evropa**, hodinová data), a jak
+zemích vyrábí, z jakých zdrojů, kam teče přes hranice a za kolik se obchoduje (část **Evropa**,
+hodinová a čtvrthodinová data), a jak
 vypadá výroba elektřiny ve zbytku světa (část **Svět**, měsíční a roční data) včetně toho, co
 která země má: zásoby ropy, plynu, uhlí a uranu, potenciál slunce a větru a zásoby surovin pro
 baterie. Běží bez serveru:
@@ -11,8 +12,12 @@ Data:
 - **Evropa:** [energy-charts.info](https://energy-charts.info) (Fraunhofer ISE), původně ENTSO-E,
   licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Data v repu jsou upravená:
   čtvrthodinové hodnoty jsou zprůměrované na hodiny, toky přepočtené na MW se znaménkem
-  „kladná = export“ a pro web sečtené po dnech a měsících. Ceny elektřiny (day-ahead) se kvůli
-  licenci neukládají.
+  „kladná = export“ a pro web sečtené po dnech a měsících.
+- **Ceny elektřiny (day-ahead):** Bundesnetzagentur | [SMARD.de](https://www.smard.de), stažené přes
+  energy-charts.info, licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Jen 15 zón,
+  které Energy-Charts pod touto licencí publikuje (CZ, DE-LU, AT, PL, HU, SI, CH, FR, BE, NL, DK1, DK2,
+  IT-North, NO2, SE4). Ceny ostatních zón (mj. **Slovensko**) jsou „jen pro soukromé a interní použití“,
+  proto se nestahují (viz Poznámky k API). Upraveno: hodinové, denní a měsíční průměry, minima a maxima.
 - **Svět:** [Ember](https://ember-energy.org) (roční a měsíční data o elektřině), licence
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Upraveno: součty za období,
   podíly a průměry dopočítané.
@@ -82,8 +87,9 @@ python3 -m http.server -d site 8000
 
 | Příkaz | Co dělá |
 | --- | --- |
-| `make fetch` | rychlý debug: ČR, poslední 3 dny |
-| `make fetch-all` | všechny země z `pipeline/config.py`, posledních 5 dní + dnešek (jako denní Action, ~12 min) |
+| `make fetch` | rychlý debug: ČR, poslední 3 dny (výroba, toky i ceny) |
+| `make fetch-all` | všechny země a cenové zóny z `pipeline/config.py`, posledních 5 dní + dnešek (ceny i zítřek; jako denní Action, ~19 min) |
+| `make fetch-prices` | jen ceny všech zón: včera, dnes a zítra (jako odpolední Action, ~8 min) |
 | `make backfill FROM=2024-01-01 [TO=2024-12-31]` | historie po 3měsíčních dotazech |
 | `make fetch-world` | svět z Emberu: roční (od 2000) a měsíční data všech zemí a regionů |
 | `make fetch-reserves` | zásoby ropy, plynu, uhlí (EIA) a surovin pro baterie (USGS) podle zemí přes Our World in Data, bez klíče |
@@ -97,16 +103,21 @@ python3 -m http.server -d site 8000
 
 ```
 python pipeline/fetch.py [--countries cz,de] [--days 5] [--from 2026-01-01 [--to 2026-01-31]]
-                         [--chunk-months 3] [--endpoints power,flows]
+                         [--chunk-months 3] [--endpoints power,flows,price]
                          [--dry-run] [--no-cache] [--verbose]
 ```
 
 - Mezi dvěma dotazy na **stejný endpoint** čeká 31 s (limit API je 2 dotazy/min na endpoint).
-  Dotazy na výrobu a toky se střídají, takže běží souběžně a celkový čas je poloviční.
+  Dotazy na výrobu, toky a ceny se střídají, takže běží souběžně a celkový čas určuje nejdelší z nich.
+- Ceny: `--countries` vybírá cenové zóny podle země (`de` → DE-LU, `dk` → DK1 + DK2) nebo kódu zóny
+  (`it-north`). Když stahování končí dneškem, bere se u cen i zítřek (aukce se zveřejňuje kolem 13:00).
+  U každé odpovědi se kontroluje pole `license`: co není CC BY 4.0, se neuloží (chyba v souhrnu).
+  Historie cen: `python pipeline/fetch.py --endpoints price --from 2025-01-01 --chunk-months 6`
+  (15 zón × 4 dotazy, ~31 min).
 - HTTP 429 → čeká podle `Retry-After`; chyba 5xx/síť → 3 pokusy s pauzou 30/60/120 s.
   Chyba jedné země nezastaví ostatní; na konci je souhrn a nenulový návratový kód.
 - Odpovědi API se ukládají do `.cache/`. Okna starší než 10 dní se berou z cache vždy,
-  novější jen 6 hodin (data se zpětně doplňují). `--no-cache` cache obejde.
+  novější jen 6 hodin (data se zpětně doplňují), ceny jen 1 hodinu. `--no-cache` cache obejde.
 - Zápis je idempotentní: hodiny se slučují podle času, nová ne-null hodnota přepíše starou,
   `null` nikdy nesmaže existující hodnotu.
 
@@ -150,15 +161,18 @@ python pipeline/fetch_reserves.py [--dry-run] [--no-cache] [--verbose]
 
 Bez sítě, deterministický (stejná vstupní data = byte po bytu stejný výstup, ověřeno).
 Čte `data/raw/`, zapisuje `site/data/` a `build/energy.sqlite`, staré soubory v `site/data/` maže.
-Světové souhrny dělá `pipeline/build_world.py`, zásoby surovin `pipeline/build_reserves.py`
-(oba volá `build.py`).
+Světové souhrny dělá `pipeline/build_world.py`, zásoby surovin `pipeline/build_reserves.py`,
+ceny `pipeline/build_prices.py` (všechny volá `build.py`). Když stavba cen (a dalších nových
+částí) spadne, zůstanou na webu jejich předchozí soubory a zbytek se postaví normálně
+(v Action jen varování).
 
 ## Struktura
 
 ```
 pipeline/config.py     země, mapování názvů z API, barvy a pořadí zdrojů, rate limit
 pipeline/common.py     čas a čtení/zápis raw souborů
-pipeline/fetch.py      energy-charts API -> data/raw/power, data/raw/flows
+pipeline/fetch.py      energy-charts API -> data/raw/power, data/raw/flows, data/raw/price
+pipeline/build_prices.py  ceny pro pohled Ceny
 pipeline/fetch_world.py  Ember API -> data/raw/world
 pipeline/fetch_reserves.py  Our World in Data (EIA, USGS) -> data/raw/world/reserves.json
 pipeline/build.py      data/raw/ -> site/data/ + build/energy.sqlite
@@ -167,6 +181,8 @@ pipeline/build_reserves.py  zásoby a potenciál (pohled Zásoby)
 pipeline/world_entities.json  české názvy, ISO kódy a regiony zemí světa (z tools/make_world.py)
 data/raw/power/<cc>/<yyyy-mm>.json   hodinová výroba podle zdroje + zatížení (MW = MWh/h, UTC)
 data/raw/flows/<cc>/<yyyy-mm>.json   hodinové toky se sousedy (MW, kladné = export z <cc>)
+data/raw/price/<yyyy-mm>.json        ceny day-ahead všech zón v jednom souboru (EUR/MWh, řádek = začátek
+                                     obchodního intervalu v UTC: 15 min od 1. 10. 2025, dříve 60 min)
 data/raw/world/yearly/<kód>.json     roční data Emberu (TWh podle zdroje, čistý dovoz, spotřeba,
                                      g CO₂/kWh, kWh/obyv.); kód = ISO 3166 alfa-3 nebo region (world, eu, asia…)
 data/raw/world/monthly/<kód>.json    totéž po měsících (bez kWh/obyv.)
@@ -174,7 +190,7 @@ data/raw/world/reserves.json         zásoby ropy a plynu (m³), uhlí (t, EIA) 
                                      podle zemí a let; WLD = svět
 data/raw/world/uranium.json          zdroje uranu podle zemí (t U, Red Book), ručně vedená tabulka
 data/raw/world/potential.json        potenciál slunce (kWh/kWp za den) a větru na pevnině a na moři (PWh/rok)
-site/                  statický web (index.html, app.js, world.js, reserves.js, style.css, europe.geojson,
+site/                  statický web (index.html, app.js, world.js, reserves.js, prices.js, style.css, europe.geojson,
                        world.geojson, manifest)
 site/data/             generované souhrny pro web (commitují se)
 tools/                 jednorázové skripty: mapy (Natural Earth), názvy a regiony zemí, ikony,
@@ -194,6 +210,10 @@ docs/samples/          vzorové odpovědi API
 | `flows_daily/<rok>.json` | denní GWh pro každou hranici v obou směrech (dny v čase Europe/Brussels) |
 | `flows_hourly/<yyyy-mm-dd>.json` | hodinový čistý tok na každé hranici, posledních 30 dní |
 | `ranking.json` | pro pohled Žebříček: za každou zemi denně (posledních 31 dní) a měsíčně výroba celkem, OZE po skupinách (slunce, vítr, voda, biomasa), spotřeba, hrubý vývoz a dovoz |
+| `prices/daily/<rok>.json` | ceny: za každou zónu a obchodní den (Europe/Brussels) průměr (base, vážený časem), nejnižší a nejvyšší cena, hodin se zápornou cenou, hodin s daty (~150 kB za rok) |
+| `prices/monthly.json` | totéž po měsících |
+| `prices/hourly/<yyyy-mm>.json` | hodinové průměry cen všech zón (krok „hodina“); generuje se, **necommituje** |
+| `prices/day/<yyyy-mm-dd>.json` | ceny po 15 minutách za posledních 14 dní a zítřek (pohled Dnes, ~10 kB za den) |
 | `world/meta.json` | svět: země a regiony (české názvy, region, dostupné roky a měsíce), zdroje a barvy |
 | `world/yearly.json` | svět: všechny země a regiony × roky 2000–… (TWh podle zdroje, čistý dovoz, spotřeba, g CO₂/kWh, kWh/obyv.) + posledních 12 měsíců u zemí s měsíčními daty |
 | `world/monthly/<kód>.json` | svět: měsíční data jedné země nebo regionu (načítá se až v pohledu Výroba) |
@@ -205,6 +225,10 @@ docs/samples/          vzorové odpovědi API
 - **Toky:** mapa Evropy se saldem států a šipkami toků, po dnech/obdobích nebo po hodinách s přehráváním.
 - **Žebříček:** země seřazené podle podílu OZE na výrobě (nebo TWh z OZE) a podle salda toků
   (TWh nebo % spotřeby), nahoře největší vývozci, dole největší dovozci.
+- **Ceny:** cena elektřiny na denním trhu (day-ahead) v EUR/MWh. **Dnes** = dnešek a zítřek
+  po 15 minutách (zítřek od odpoledne), dál 7 a 30 dní, letos, loni nebo vlastní období po 15 minutách,
+  hodinách, dnech nebo měsících. Záporné ceny červeně, u denního kroku rozpětí min–max a pod grafem
+  počet hodin se zápornou cenou. Porovnání až šesti zón v jednom grafu a srovnání průměrů všech zón.
 
 Přepínač **Evropa | Svět** v hlavičce. Část Svět (Ember):
 
@@ -240,6 +264,8 @@ Toky po hranicích pro svět nejsou: nikdo je jednotně nepublikuje, Ember má j
 - `flows(from_country, to_country, ts, mw)`: hodinový čistý fyzický tok na hranici, vždy ve směru
   toku (`mw >= 0`).
 - pohledy `power_daily_utc` a `net_export_hourly`, tabulky `countries`, `sources`, `meta`.
+- `prices(zone, ts, minutes, eur_mwh)`: cena day-ahead za obchodní interval (`minutes` = 15 nebo 60),
+  `ts` = začátek v UTC; `price_zones(code, bzn, name, country)`.
 - svět (Ember): `world_entities(code, name, ember_name, region, iso2, is_aggregate)`,
   `world_yearly(entity, year, field, value)` a `world_monthly(entity, month, field, value)`;
   `field` = zdroj (TWh), `net_imports` (TWh, kladné = dovoz), `demand` (TWh), `ci` (g CO₂/kWh),
@@ -254,6 +280,8 @@ Toky po hranicích pro svět nejsou: nikdo je jednotně nepublikuje, Ember má j
 SELECT day, source, gwh FROM power_daily_utc WHERE country = 'cz' AND day >= '2026-11-01';
 -- kolik ČR vyvezla do Německa za rok 2026 (GWh)
 SELECT sum(mw) / 1000 FROM flows WHERE from_country = 'cz' AND to_country = 'de' AND ts LIKE '2026%';
+-- hodiny se zápornou cenou v Česku po měsících
+SELECT substr(ts, 1, 7) AS month, sum(minutes) / 60.0 FROM prices WHERE zone = 'cz' AND eur_mwh < 0 GROUP BY month;
 -- výroba ze slunce v Číně po letech (TWh)
 SELECT year, value FROM world_yearly WHERE entity = 'CHN' AND field = 'solar' ORDER BY year;
 -- zásoby ropy Norska po letech (mld. barelů)
@@ -270,6 +298,14 @@ SELECT year, value / 0.158987 / 1e9 FROM world_reserves WHERE entity = 'NOR' AND
   mapují se v `NEIGHBOUR_NAMES`. Řada `sum` se neukládá.
 - Parametr `end` je **včetně**, `fetch.py` proto posílá `end = …T23:59Z`.
 - Limit 2 dotazy/min je **na endpoint**. Tři měsíce v jednom dotazu projdou bez problému.
+- `/v2/price` (ověřeno 30. 11. 2026): parametr `bzn` (zóna), EUR/MWh, pole `license` u každé
+  odpovědi. Pod CC BY 4.0 (Bundesnetzagentur | SMARD.de) je jen 15 zón uvedených v `PRICE_ZONES`
+  v `config.py`; ostatní (SK, ES, PT, IT-South, pobaltské státy…) mají licenci „for private and internal use
+  only“. Slovenský operátor trhu OKTE má veřejné API bez klíče, ale jeho data se podle
+  [FAQ OKTE](https://www.okte.sk/sk/kratkodoby-trh/faq/) smí dál šířit jen s licencí B nebo C,
+  proto SK chybí (pro zveřejnění by bylo potřeba svolení OKTE, info@okte.sk).
+  Jedna odpověď může míchat hodinové a 15minutové intervaly (trh přešel 1. 10. 2025), `interval_minutes`
+  je pak `null`; délka intervalu se proto odvozuje z časů. Obchodní den je ve všech zónách CET/CEST.
 - Francie hlásí i `battery` / `battery_consumption`. Neznámá řada se uloží pod svým id a
   `fetch.py` vypíše varování, ať ji doplníš do `config.py`.
 - Kontrola: denní součty výroby ČR z `power_daily` sedí s daty grafu energy-charts.info
@@ -340,8 +376,9 @@ SELECT year, value / 0.158987 / 1e9 FROM world_reserves WHERE entity = 'NOR' AND
 2. Settings → Pages → Source: **GitHub Actions**.
 3. Settings → Secrets and variables → Actions → **New repository secret**: `EMBER_API_KEY` = klíč
    od Emberu. Bez něj Action světová data přeskočí (jen varování) a Evropa se aktualizuje dál.
-4. Action `daily` běží v 4:17 UTC a jde spustit i ručně (Actions → daily → Run workflow), s volitelnými
-   vstupy `countries`, `days`, `from`, `to`. Prvotní historii lze dotáhnout ručním spuštěním s `from`
+4. Action `daily` běží v 4:17 UTC (všechno) a ve 13:07 UTC (jen ceny: zítřejší aukce se zveřejňuje
+   kolem 12:45 SEČ; build a nasazení proběhnou celé). Jde spustit i ručně (Actions → daily → Run
+   workflow), s volitelnými vstupy `countries`, `endpoints`, `days`, `from`, `to`. Prvotní historii lze dotáhnout ručním spuštěním s `from`
    (job má limit ~6 h, celá historie se do něj vejde), nebo lokálně přes `make backfill` a commit.
 5. Action stahuje i zásoby paliv a surovin pro baterie (bez klíče; data se mění zhruba jednou
    ročně). Potenciál slunce a větru a tabulka uranu se nestahují (viz výše).
@@ -350,7 +387,8 @@ SELECT year, value / 0.158987 / 1e9 FROM world_reserves WHERE entity = 'NOR' AND
 6. Na stránce běhu (Summary) je krátký přehled: buď „already up to date“, nebo které země dostaly
    nová data a kolik souborů se commitlo.
 
-**Minuty Actions:** jeden běh trvá ~15 min (svět z toho ~20 s) (většinu času čeká na rate limit API), tj. ~450 min/měsíc.
+**Minuty Actions:** ranní běh trvá ~20 min (svět z toho ~20 s; většinu času čeká na rate limit API),
+odpolední s cenami ~10 min, tj. ~900 min/měsíc.
 U veřejného repa jsou standardní GitHub runnery zdarma; u soukromého se to vejde do 2 000 min
 free plánu. Kdo chce aktualizovat jen ručně, smaže v `daily.yml` blok `schedule` a spouští
 tlačítkem **Run workflow** (jde i z mobilní aplikace GitHub). GitHub ve veřejném repu vypne

@@ -152,6 +152,11 @@ const axisCommon = () => ({
   axisLabel: { color: cssVar('--muted'), fontSize: 11 },
   splitLine: { lineStyle: { color: cssVar('--line'), opacity: 0.7 } },
 });
+// labels of a time axis in Czech notation (ECharts' default locale writes "Dec")
+const timeAxisLabel = () => ({
+  ...axisCommon().axisLabel, hideOverlap: true,
+  formatter: { year: '{yyyy}', month: '{d}. {M}.', day: '{d}. {M}.', hour: '{HH}:{mm}', minute: '{HH}:{mm}', second: '{HH}:{mm}', millisecond: '{HH}:{mm}' },
+});
 
 /* ======================================================= VIEW: Výroba */
 function prodState(q) {
@@ -320,6 +325,14 @@ async function renderProduction(q) {
   const wc = st.cs.length === 1 && CC[st.cs[0]].world;
   wl.hidden = !wc;
   if (wc) wl.href = hashFor('svet/vyroba', { e: wc, g: 'year', p: 'all' });
+  // the country's bidding zones (Dánsko has two) -> Ceny for the same period
+  const zones = st.cs.length === 1 && META.prices ? META.prices.zones.filter((z) => z.country === st.cs[0]) : [];
+  const pl = $('#p-price-link');
+  pl.hidden = !zones.length;
+  if (zones.length) {
+    pl.href = hashFor('ceny', { z: zones.map((z) => z.code).join(','), od: st.from, do: st.to,
+      g: g === 'hour' ? 'hour' : g === 'month' || g === 'year' ? 'month' : 'day' });
+  }
   drawDonut(tot, present.filter(on));
   await drawComparison(st, g, unit, x, tables, present);
 }
@@ -485,7 +498,7 @@ function drawMainChart(g, unit, x, table, keys) {
       },
     },
     xAxis: time
-      ? { type: 'time', ...axisCommon(), splitLine: { show: false } }
+      ? { type: 'time', ...axisCommon(), axisLabel: timeAxisLabel(), splitLine: { show: false } }
       : { type: 'category', data: x, ...axisCommon(), axisLabel: { ...axisCommon().axisLabel, formatter: label }, boundaryGap: isBar, splitLine: { show: false } },
     yAxis: { type: 'value', ...axisCommon(), axisLabel: { ...axisCommon().axisLabel, formatter: (v) => nf0.format(v) } },
     series,
@@ -1177,6 +1190,7 @@ async function init() {
       .toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
   if (!META.flows) document.querySelector('.tabs a[data-view="toky"]').hidden = true;
+  if (!META.prices) document.querySelector('.tabs a[data-view="ceny"]').hidden = true;
   document.addEventListener('click', (e) => {
     const det = $('#w-entities');
     if (det && det.open && !det.contains(e.target)) det.open = false;

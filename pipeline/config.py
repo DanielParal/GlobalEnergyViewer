@@ -43,9 +43,13 @@ DEFAULT_DAYS = 5          # daily run re-downloads this many past days (+ today)
 DEFAULT_CHUNK_MONTHS = 1  # --from/--to backfill is split into chunks of N months
 
 ENDPOINTS = {
-    "power": {"path": "/v2/public_power", "dir": "power"},
-    "flows": {"path": "/v2/cbpf", "dir": "flows"},
+    "power": {"path": "/v2/public_power", "dir": "power", "param": "country"},
+    "flows": {"path": "/v2/cbpf", "dir": "flows", "param": "country"},
+    "price": {"path": "/v2/price", "dir": "price", "param": "bzn"},
 }
+# Day-ahead prices of a window that is still open change when tomorrow's auction is
+# published (~13:00 CET), so their cache entries expire sooner than the default.
+RECENT_CACHE_TTL_H_BY_ENDPOINT = {"price": 1}
 
 # Country/endpoint pairs we do not download (checked on the live API 2026-11-26).
 SKIP = {
@@ -228,6 +232,44 @@ SOURCE_ORDER = [s[0] for s in SOURCES]
 STORAGE_SOURCES = {"hydro_pumped_storage", "battery"}
 
 ATTRIBUTION = "Data: energy-charts.info (Fraunhofer ISE), původně ENTSO-E · licence CC BY 4.0"
+
+
+# ==========================================================================
+# Day-ahead electricity prices (fetch.py endpoint 'price', build_prices.py)
+# ==========================================================================
+# Energy-Charts serves the day-ahead (SDAC) prices of every European bidding zone, but only the
+# zones below are licensed CC BY 4.0 (from Bundesnetzagentur | SMARD.de, published unchanged).
+# All other zones (Slovakia, Spain, Poland's neighbours in the east...) are "for private and
+# internal use only" (checked on the live API and its docs 2026-11-30). fetch.py checks the
+# `license` field of every response and refuses to store anything that is not CC BY.
+PRICE_LICENSE_PREFIX = "CC BY 4.0"
+PRICE_ATTRIBUTION = "Ceny: Bundesnetzagentur | SMARD.de přes energy-charts.info · licence CC BY 4.0"
+# The day-ahead market day runs from midnight to midnight CET/CEST in every zone.
+PRICE_TZ = "Europe/Brussels"
+PRICE_RAW_DIR = RAW_DIR / "price"
+# Native resolution of the market (15 min since 1 Oct 2025, 60 min before) is kept for the
+# last PRICE_NATIVE_DAYS days (+ tomorrow) in site/data/prices/day/<date>.json.
+PRICE_NATIVE_DAYS = 14
+PRICE_ZONES = [
+    # our code, API bidding zone, Czech name, short name for chips, country (COUNTRY_INFO)
+    ("cz", "CZ", "Česko", "Česko", "cz"),
+    ("de-lu", "DE-LU", "Německo a Lucembursko", "Německo", "de"),
+    ("at", "AT", "Rakousko", "Rakousko", "at"),
+    ("pl", "PL", "Polsko", "Polsko", "pl"),
+    ("hu", "HU", "Maďarsko", "Maďarsko", "hu"),
+    ("si", "SI", "Slovinsko", "Slovinsko", "si"),
+    ("ch", "CH", "Švýcarsko", "Švýcarsko", "ch"),
+    ("fr", "FR", "Francie", "Francie", "fr"),
+    ("be", "BE", "Belgie", "Belgie", "be"),
+    ("nl", "NL", "Nizozemsko", "Nizozemsko", "nl"),
+    ("dk1", "DK1", "Dánsko – západ (DK1)", "Dánsko západ", "dk"),
+    ("dk2", "DK2", "Dánsko – východ (DK2)", "Dánsko východ", "dk"),
+    ("it-north", "IT-North", "Itálie – sever", "Itálie sever", "it"),
+    ("no2", "NO2", "Norsko – jih (NO2)", "Norsko jih", "no"),
+    ("se4", "SE4", "Švédsko – jih (SE4)", "Švédsko jih", "se"),
+]
+PRICE_ZONE_ORDER = [z[0] for z in PRICE_ZONES]
+PRICE_BZN = {z[0]: z[1] for z in PRICE_ZONES}
 
 
 # ==========================================================================

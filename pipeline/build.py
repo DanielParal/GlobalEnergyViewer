@@ -13,6 +13,7 @@ import argparse
 import json
 import logging
 import math
+import os
 import sqlite3
 import sys
 from array import array
@@ -22,6 +23,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_prices  # noqa: E402
 import build_reserves  # noqa: E402
 import build_world  # noqa: E402
 import config  # noqa: E402
@@ -182,6 +184,7 @@ class Output:
     def __init__(self, root: Path):
         self.root = root
         self.written: set[Path] = set()
+        self.kept: list[Path] = []
         self.changed = 0
 
     def put(self, rel: str, text: str):
@@ -190,11 +193,17 @@ class Output:
         if write_if_changed(path, text):
             self.changed += 1
 
+    def keep(self, rel_dir: str):
+        """Leave the previous files under rel_dir alone (its builder failed)."""
+        self.kept.append(self.root / rel_dir)
+
     def prune(self):
         removed = 0
         if not self.root.exists():
             return 0
         for p in sorted(self.root.rglob("*"), reverse=True):
+            if any(p.is_relative_to(k) for k in self.kept):
+                continue
             if p.is_file() and p not in self.written:
                 p.unlink()
                 removed += 1
@@ -205,6 +214,25 @@ class Output:
 
 def r(x, nd):
     return clean_number(x, nd)
+
+
+def guarded(out: Output, rel_dir: str, meta_key: str | None, fn, *args):
+    """Run an optional part of the build (prices, gas, weather). If it fails, the site keeps that
+    part's previous files and meta, and everything else is still built and deployed."""
+    try:
+        return fn(*args)
+    except Exception:  # noqa: BLE001 - any bug or bad input in one part must not take the rest down
+        log.exception("building site/data/%s failed - keeping its previous files", rel_dir)
+        if os.environ.get("GITHUB_ACTIONS"):
+            print(f"::warning::Building site/data/{rel_dir} failed - the previous version stays online.")
+        out.keep(rel_dir)
+        if meta_key:
+            try:
+                prev = json.loads((out.root / "countries.json").read_text(encoding="utf-8")).get(meta_key)
+                return {**prev, "_failed": True} if prev else None
+            except (OSError, ValueError):
+                return None
+        return None
 
 
 # --------------------------------------------------------------------------
@@ -557,7 +585,7 @@ def build_flows(borders: dict[tuple[str, str], array], tl: Timeline, out: Output
 # countries.json
 # --------------------------------------------------------------------------
 def build_countries(power_meta: dict, flows_meta: dict | None, flows: dict, out: Output,
-                    world_codes: dict[str, str]):
+                    world_codes: dict[str, str], prices_meta: dict | None = None):
     border_ccs = {c for pair in (flows_meta or {}).get("borders", []) for c in pair}
     codes = [c for c in config.COUNTRIES] + sorted((set(power_meta) | border_ccs) - set(config.COUNTRIES))
     countries = []
@@ -591,6 +619,7 @@ def build_countries(power_meta: dict, flows_meta: dict | None, flows: dict, out:
         "flows_tz": config.FLOWS_TZ,
         "sources": sources,
         "flows": flows_meta,
+        "prices": None if prices_meta is None else {k: v for k, v in prices_meta.items() if not k.startswith("_")},
         "countries": countries,
     }
     out.put("countries.json", render_countries(doc))
@@ -641,7 +670,7 @@ CREATE VIEW net_export_hourly AS
 
 
 def build_sqlite(power: dict, borders: dict, tl: Timeline, power_meta: dict, path: Path, world: dict | None,
-                 reserves: dict | None):
+                 reserves: dict | None, prices: dict | None = None):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".sqlite.tmp")
     if tmp.exists():
@@ -684,6 +713,8 @@ def build_sqlite(power: dict, borders: dict, tl: Timeline, power_meta: dict, pat
         build_world.to_sqlite(con, world)
     if reserves:
         build_reserves.to_sqlite(con, reserves)
+    if prices and "_data" in prices:
+        build_prices.to_sqlite(con, prices)
     con.commit()
     con.close()
     tmp.replace(path)
@@ -726,17 +757,18 @@ def main(argv=None) -> int:
 
     borders = merge_borders(flows, tl)
     flows_meta = build_flows(borders, tl, out)
+    prices = guarded(out, "prices", "prices", build_prices.build, out)
     world = build_world.build(out, set(power_meta))
     reserves = build_reserves.build(out, world)
     # Europe code (iso2, 'uk' for GB) -> world entity, for links between the two parts of the site
     world_codes = {("uk" if e["iso2"] == "GB" else e["iso2"].lower()): e["code"]
                    for e in (world or {}).get("entities", []) if e.get("iso2")}
-    build_countries(power_meta, flows_meta, flows, out, world_codes)
+    build_countries(power_meta, flows_meta, flows, out, world_codes, prices)
     removed = out.prune()
     log.info("site/data: %d files, %d changed, %d removed", len(out.written), out.changed, removed)
 
     if not args.no_sqlite:
-        build_sqlite(power, borders, tl, power_meta, config.SQLITE_PATH, world, reserves)
+        build_sqlite(power, borders, tl, power_meta, config.SQLITE_PATH, world, reserves, prices)
         log.info("sqlite: %s (%.1f MB)", config.SQLITE_PATH.relative_to(config.ROOT),
                  config.SQLITE_PATH.stat().st_size / 1e6)
     return 0

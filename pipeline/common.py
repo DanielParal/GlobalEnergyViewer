@@ -45,12 +45,16 @@ def clean_number(x: float | None, ndigits: int = 1):
 # Raw files: data/raw/<kind>/<cc>/<yyyy-mm>.json
 # --------------------------------------------------------------------------
 def raw_path(kind: str, country: str, month: str) -> Path:
+    if kind == "price":
+        # one file per month for all bidding zones (series = zones): the 15-min timestamps
+        # are shared, so this is ~5x smaller than one file per zone
+        return config.PRICE_RAW_DIR / f"{month}.json"
     return config.RAW_DIR / kind / country / f"{month}.json"
 
 
 def series_sort_key(kind: str):
-    if kind == "power":
-        order = {k: i for i, k in enumerate(config.SOURCE_ORDER)}
+    if kind in ("power", "price"):
+        order = {k: i for i, k in enumerate(config.SOURCE_ORDER if kind == "power" else config.PRICE_ZONE_ORDER)}
         return lambda k: (order.get(k, len(order)), k)
     return lambda k: k  # flows: neighbour codes alphabetically
 
@@ -67,8 +71,10 @@ def read_raw(path: Path) -> tuple[dict, dict[str, dict[str, float | None]]]:
 
 
 def render_raw(header: dict, rows: dict[str, dict[str, float | None]], kind: str) -> str:
-    """Stable, diff-friendly JSON: header fields, then one line per hour."""
+    """Stable, diff-friendly JSON: header fields, then one line per hour (per market time
+    unit for prices)."""
     keys = sorted({k for r in rows.values() for k in r}, key=series_sort_key(kind))
+    ndigits = 2 if kind == "price" else 1  # prices keep their cents (-0.01 EUR/MWh is common)
     lines = ["{"]
     for k, v in header.items():
         lines.append(f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)},")
@@ -76,7 +82,7 @@ def render_raw(header: dict, rows: dict[str, dict[str, float | None]], kind: str
     lines.append('  "hours": [')
     ts = sorted(rows)
     for i, t in enumerate(ts):
-        vals = [clean_number(rows[t].get(k)) for k in keys]
+        vals = [clean_number(rows[t].get(k), ndigits) for k in keys]
         sep = "," if i < len(ts) - 1 else ""
         lines.append(f'    {{"t": "{t}", "v": {json.dumps(vals)}}}{sep}')
     lines.append("  ]")
@@ -103,6 +109,15 @@ def raw_header(kind: str, country: str, month: str) -> dict:
             "note": "hourly mean (= MWh per hour), UTC; load = consumption",
             "source": "energy-charts.info /v2/public_power",
             "license": "CC BY 4.0, attribution: energy-charts.info",
+        }
+    if kind == "price":
+        return {
+            "month": month,
+            "unit": "EUR/MWh",
+            "note": "day-ahead price per market time unit (15 min since 2025-10-01, 60 min before); "
+                    "t = start of the interval in UTC; series = bidding zones",
+            "source": "energy-charts.info /v2/price",
+            "license": "CC BY 4.0, attribution: Bundesnetzagentur | SMARD.de",
         }
     return {
         "country": country,

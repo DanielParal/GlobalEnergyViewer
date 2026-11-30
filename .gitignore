@@ -14,3 +14,4 @@ build/
 # (also in the Action before deploying). They duplicate data/raw/, so they are
 # not committed.
 site/data/power_hourly/
+site/data/prices/hourly/

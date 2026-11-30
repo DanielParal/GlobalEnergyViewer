@@ -16,6 +16,7 @@
   <script src="app.js" defer></script>
   <script src="world.js" defer></script>
   <script src="reserves.js" defer></script>
+  <script src="prices.js" defer></script>
 </head>
 <body data-area="eu">
   <header class="top">
@@ -28,6 +29,7 @@
       <a href="#/vyroba" data-view="vyroba" class="only-eu">Výroba</a>
       <a href="#/toky" data-view="toky" class="only-eu">Toky</a>
       <a href="#/zebricek" data-view="zebricek" class="only-eu">Žebříček</a>
+      <a href="#/ceny" data-view="ceny" class="only-eu">Ceny</a>
       <a href="#/svet/vyroba" data-view="svet/vyroba" class="only-world">Výroba</a>
       <a href="#/svet/mapa" data-view="svet/mapa" class="only-world">Mapa</a>
       <a href="#/svet/zebricek" data-view="svet/zebricek" class="only-world">Žebříček</a>
@@ -85,6 +87,7 @@
         <div class="kpis" id="p-kpis"></div>
         <div id="chart-donut" class="chart donut"></div>
         <a class="more" id="p-world-link" href="#/svet/vyroba" hidden>Vývoj od roku 2000 (roční data Ember) →</a>
+        <a class="more" id="p-price-link" href="#/ceny" hidden>Ceny elektřiny ve stejném období →</a>
       </div>
 
       <div class="card" id="cmp-card" hidden>
@@ -159,6 +162,61 @@
         <div class="legend static" id="r-legend"></div>
         <div id="chart-rank" class="chart"></div>
         <p class="hint" id="r-hint"></p>
+      </div>
+    </section>
+
+    <!-- ================= Ceny ================= -->
+    <section id="view-ceny" class="view" hidden>
+      <div class="filters">
+        <details class="drop" id="c-zones">
+          <summary><span class="lbl">Zóna</span> <b id="c-zones-label">–</b></summary>
+          <div class="drop-body">
+            <label class="switch"><input type="checkbox" id="c-multi"> Porovnat více zón</label>
+            <div class="chips" id="c-zones-list"></div>
+          </div>
+        </details>
+        <div class="seg" id="c-period" role="group" aria-label="Období">
+          <button data-v="today">Dnes</button>
+          <button data-v="7d">7 dní</button>
+          <button data-v="30d">30 dní</button>
+          <button data-v="ytd">Letos</button>
+          <button data-v="lastyear">Loni</button>
+          <button data-v="custom">Vlastní</button>
+        </div>
+        <div class="range" id="c-range" hidden>
+          <input type="date" id="c-from" aria-label="Od"> – <input type="date" id="c-to" aria-label="Do">
+        </div>
+        <div class="seg" id="c-step" role="group" aria-label="Krok">
+          <button data-v="q">15 min</button>
+          <button data-v="hour">Hodina</button>
+          <button data-v="day">Den</button>
+          <button data-v="month">Měsíc</button>
+        </div>
+      </div>
+      <p class="notice" id="c-notice" hidden></p>
+      <div class="card">
+        <div class="card-head">
+          <h2 id="c-title">Cena elektřiny</h2>
+          <span class="muted" id="c-unit"></span>
+        </div>
+        <div class="legend static" id="c-legend"></div>
+        <div id="chart-price" class="chart"></div>
+        <div id="c-neg-wrap" hidden>
+          <div class="strip-title">Hodin se zápornou cenou</div>
+          <div id="chart-price-neg" class="chart strip"></div>
+        </div>
+        <p class="hint" id="c-hint"></p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Souhrn za období</h2><span class="muted" id="c-range-label"></span></div>
+        <div class="kpis" id="c-kpis"></div>
+        <div class="table-wrap" id="c-table-wrap" hidden><table class="cmp-table" id="c-table"></table></div>
+        <a class="more" id="c-prod-link" href="#/vyroba" hidden>Výroba elektřiny v zemi →</a>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Všechny zóny</h2><span class="muted">průměr za období, EUR/MWh</span></div>
+        <div id="chart-price-rank" class="chart"></div>
+        <p class="hint">Klepnutím na zónu ji zobrazíte. Slovensko, Španělsko, pobaltské státy a další zóny chybí: jejich ceny nejsou zveřejněné pod otevřenou licencí.</p>
       </div>
     </section>
 
@@ -320,6 +378,9 @@
     <span class="only-eu">Data: <a href="https://energy-charts.info" rel="noopener">energy-charts.info</a> (Fraunhofer ISE), původně ENTSO-E ·
       licence <a href="https://creativecommons.org/licenses/by/4.0/deed.cs" rel="noopener">CC BY 4.0</a>;
       upraveno (čtvrthodinové hodnoty zprůměrovány na hodiny a sečteny po dnech a měsících)</span>
+    <span class="only-eu">Ceny elektřiny (day-ahead): <a href="https://www.smard.de" rel="noopener">Bundesnetzagentur | SMARD.de</a> přes
+      energy-charts.info · licence <a href="https://creativecommons.org/licenses/by/4.0/deed.cs" rel="noopener">CC BY 4.0</a>;
+      upraveno (průměry, minima a maxima za hodiny, dny a měsíce)</span>
     <span class="only-world">Data: <a href="https://ember-energy.org" rel="noopener">Ember</a> – roční a měsíční data o elektřině ·
       licence <a href="https://creativecommons.org/licenses/by/4.0/deed.cs" rel="noopener">CC BY 4.0</a>;
       upraveno (součty za období a regiony, podíly a průměry dopočítány). Mapa: Natural Earth.</span>
