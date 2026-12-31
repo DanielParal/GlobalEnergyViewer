@@ -1,0 +1,24 @@
+{
+"year":2027,
+"tz":"Europe/Brussels",
+"unit":"EUR/MWh",
+"note":"per market day: avg = time-weighted mean (base), min/max of the market time units, neg = hours with a negative price, h = hours with data",
+"days":["2027-01-01"],
+"zones":{
+"cz":{"avg":[null],"min":[null],"max":[null],"neg":[null],"h":[null]},
+"de-lu":{"avg":[null],"min":[null],"max":[null],"neg":[null],"h":[null]},
+"at":{"avg":[null],"min":[null],"max":[null],"neg":[null],"h":[null]},
+"pl":{"avg":[null],"min":[null],"max":[null],"neg":[null],"h":[null]},
+"hu":{"avg":[null],"min":[null],"max":[null],"neg":[null],"h":[null]},
+"si":{"avg":[58.72],"min":[12.52],"max":[148.77],"neg":[0],"h":[24]},
+"ch":{"avg":[null],"min":[null],"max":[null],"neg":[null],"h":[null]},
+"fr":{"avg":[null],"min":[null],"max":[null],"neg":[null],"h":[null]},
+"be":{"avg":[null],"min":[null],"max":[null],"neg":[null],"h":[null]},
+"nl":{"avg":[null],"min":[null],"max":[null],"neg":[null],"h":[null]},
+"dk1":{"avg":[null],"min":[null],"max":[null],"neg":[null],"h":[null]},
+"dk2":{"avg":[null],"min":[null],"max":[null],"neg":[null],"h":[null]},
+"it-north":{"avg":[null],"min":[null],"max":[null],"neg":[null],"h":[null]},
+"no2":{"avg":[null],"min":[null],"max":[null],"neg":[null],"h":[null]},
+"se4":{"avg":[null],"min":[null],"max":[null],"neg":[null],"h":[null]}
+}
+}
